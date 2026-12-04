@@ -143,7 +143,9 @@ test("Issue creation is available without selecting an item and has a mouse cont
   await key("s", { ctrl: true })
   await waitForModalClosed()
   expect(Boolean(tui.renderer.root.findDescendantById("git-create-modal"))).toBe(false)
-  expect(tui.captureCharFrame()).toContain("DEMO · criação simulada")
+  await act(async () =>
+    tui?.waitFor(() => tui?.captureCharFrame().includes("DEMO · criação simulada") ?? false),
+  )
 })
 
 test("PR creation selects base and compare branches from the remote-branch picker", async () => {

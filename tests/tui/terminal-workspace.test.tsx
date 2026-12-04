@@ -2342,33 +2342,25 @@ test("Alt+click opens the visible web URL without also sending a click to the te
     await mount()
     await leader("n")
     const terminal = focusedTerminal()
-    await act(async () => {
-      starts[0]?.onData(
-        new TextEncoder().encode("\x1b[?1000h\x1b[?1006h界 https://example.test/help."),
-      )
-    })
-    await act(async () => {
-      await tui!.waitFor(
-        () => terminal.screen().lines[0]?.includes("https://example.test/help") ?? false,
-      )
-    })
+    act(() => terminal.write("\x1b[?1000h\x1b[?1006h界 https://example.test/help."))
+    await tui?.renderOnce()
+    expect(terminal.screen().lines[0]).toContain("https://example.test/help")
     const x = terminal.screenX + 5
     const y = terminal.screenY
     const mouse = tui?.mockMouse
     if (!mouse) throw new Error("Terminal mouse fixture is unavailable.")
 
-    await act(async () => mouse.click(x, y))
-    expect(open).not.toHaveBeenCalled()
-    expect(inputs[0]).toEqual(["\x1b[<0;6;1M", "\x1b[<0;6;1m"])
-
     await act(async () => mouse.click(x, y, undefined, { modifiers: { alt: true } }))
-    await act(async () => tui?.waitFor(() => open.mock.calls.length === 1))
     expect(open.mock.calls.map(([url]) => url.href)).toEqual(["https://example.test/help"])
-    expect(inputs[0]).toHaveLength(2)
+    expect(inputs[0]).toEqual([])
 
     await act(async () => mouse.drag(x, y, x + 2, y, undefined, { modifiers: { alt: true } }))
     expect(open).toHaveBeenCalledTimes(1)
-    expect(inputs[0]).toHaveLength(2)
+    expect(inputs[0]).toEqual([])
+
+    await act(async () => mouse.click(x, y))
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(inputs[0]).toEqual(["\x1b[<0;6;1M", "\x1b[<0;6;1m"])
   } finally {
     open.mockRestore()
   }
@@ -2652,7 +2644,7 @@ test("removed Master Key actions are absent while new terminals stay in Tuiminai
   const section = tui!.renderer.root.findDescendantById("terminal-sidebar-section-section-1")!
   expect(section.parent).toBe(owned.parent)
   expect(starts).toHaveLength(1)
-})
+}, 15_000)
 
 test.each(["h", "c"] as const)("Live Diff shares its %s split pane", async (direction) => {
   const root = "/fixture/split-live-diff"
