@@ -25,6 +25,7 @@ function navigationGroup(section: ConfigurationSection): NavigationGroup {
   if (
     section === "terminal" ||
     section === "terminalSounds" ||
+    section === "terminalTts" ||
     section === "remoteConnection" ||
     section === "sensitive" ||
     section === "history"

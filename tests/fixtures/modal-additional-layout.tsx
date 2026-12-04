@@ -1,6 +1,6 @@
 import { FeatureUninstallModal } from "../../apps/cli/src/features/FeatureUninstallModal"
 import { SensitiveTermsModal } from "../../apps/cli/src/ui/SensitiveTermsModal"
-import { UnsavedChangesExitModal } from "../../apps/cli/src/ui/UnsavedChangesExitModal"
+import { ApplicationExitModal } from "../../apps/cli/src/ui/ApplicationExitModal"
 import { ActionPalette } from "../../packages/core/src/ui/ActionPalette"
 import { DatabaseCellEditor } from "../../packages/feature-database/src/ui/DatabaseCellEditor"
 import { DatabaseConnectionModal } from "../../packages/feature-database/src/ui/DatabaseConnectionModal"
@@ -29,7 +29,15 @@ export function additionalModalLayoutCases(
       name: "Unsaved exit",
       id: "unsaved-changes-exit-modal",
       maxHeight: 7,
-      view: <UnsavedChangesExitModal {...dimensions} open onConfirm={noop} onClose={onClose} />,
+      view: (
+        <ApplicationExitModal
+          {...dimensions}
+          reasons={{ terminals: false, http: true }}
+          closing={false}
+          onConfirm={noop}
+          onClose={onClose}
+        />
+      ),
     },
     {
       name: "Sensitive terms editor",

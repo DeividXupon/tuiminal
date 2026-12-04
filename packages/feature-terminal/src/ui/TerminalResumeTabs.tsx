@@ -7,7 +7,7 @@ import type { AgentResumeTab } from "../model/agent-resume-thread"
 
 const LOADER_FRAMES = ["◐", "◓", "◑", "◒"] as const
 const TABS: readonly { id: AgentResumeTab; label: string }[] = [
-  { id: "global", label: "Global" },
+  { id: "global", label: "Todos" },
   { id: "codex", label: "Codex" },
   { id: "claude", label: "Claude" },
   { id: "opencode", label: "OpenCode" },

@@ -4,6 +4,7 @@ import { join } from "node:path"
 import { LANGUAGE_OPTIONS, translateUi } from "../packages/core/src/i18n/index"
 import { RUNNER_TUTORIAL_BASICS_MESSAGES } from "../packages/core/src/i18n/runner-tutorial-basics-catalog"
 import { RUNNER_TUTORIAL_ADVANCED_MESSAGES } from "../packages/core/src/i18n/runner-tutorial-advanced-catalog"
+import { RUNNER_LAYOUT_MESSAGES } from "../packages/core/src/i18n/runner-layout-catalog"
 import { RUNNER_TUTORIAL_STEPS } from "../packages/feature-runner/src/tutorial/steps"
 
 test("Runner has a dedicated, stable tour with complete translations", async () => {
@@ -44,6 +45,7 @@ test("Runner has a dedicated, stable tour with complete translations", async () 
         const message = [
           ...RUNNER_TUTORIAL_BASICS_MESSAGES,
           ...RUNNER_TUTORIAL_ADVANCED_MESSAGES,
+          ...RUNNER_LAYOUT_MESSAGES,
         ].find(([source]) => source === value)
         expect(message).toBeDefined()
         if (id === "ru") expect(translateUi(value, id)).not.toBe(translateUi(value, "en"))

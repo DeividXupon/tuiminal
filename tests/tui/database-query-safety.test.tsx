@@ -8,6 +8,11 @@ import { ScrollBoxRenderable } from "@opentui/core"
 import type { TestRendererSetup } from "@opentui/core/testing"
 import { testRender } from "@opentui/react/test-utils"
 import { act, useState } from "react"
+import {
+  getDefaultShortcuts,
+  setToolShortcuts,
+  validateShortcuts,
+} from "../../packages/core/src/keyboard/bindings"
 import { getUiSettings, updateUiSettings } from "../../packages/core/src/settings/theme"
 import type { DatabaseConnectionProfile } from "../../packages/feature-database/src/model/types"
 import type { StagedDatabaseChange } from "../../packages/feature-database/src/model/workspace"
@@ -162,6 +167,39 @@ afterEach(async () => {
   updateUiSettings(initialSettings)
   if (fixtureRoot) rmSync(fixtureRoot, { recursive: true, force: true })
   fixtureRoot = ""
+  setToolShortcuts("database", getDefaultShortcuts("database"))
+  setToolShortcuts("global", getDefaultShortcuts("global"))
+})
+
+test("SQL actions use separate configured keys for editor and result focus", async () => {
+  setToolShortcuts("global", validateShortcuts("global", { common: { save: "F7" } }))
+  setToolShortcuts(
+    "database",
+    validateShortcuts("database", {
+      "query-editor": { runQuery: ["F6"] },
+      "query-results": { reviewChanges: ["F8"], newRow: ["F9"] },
+    }),
+  )
+  await mountQuery("SELECT tenant_id, id, name FROM users WHERE id = 1", "framed")
+  expect(tui?.captureCharFrame()).not.toContain("[F9] Executar")
+  await key("F9")
+  await settle(() => staged.some((change) => change.mutation.kind === "insert"))
+  await key("F8")
+  expect(reviewCount).toBe(1)
+  expect(tui?.renderer.root.findDescendantById("database-saved-query-modal")).toBeUndefined()
+  await key("a")
+  const execute = spyOn(databaseService, "executeDatabaseQuery")
+  try {
+    await key("a", { ctrl: true })
+    expect(execute).not.toHaveBeenCalled()
+  } finally {
+    execute.mockRestore()
+  }
+  await key("F8")
+  expect(reviewCount).toBe(1)
+  await key("F7")
+  await settle(() => Boolean(tui?.renderer.root.findDescendantById("database-saved-query-name")))
+  expect(tui?.captureCharFrame()).toContain("SALVAR QUERY")
 })
 
 test.each(["compact", "framed"] as const)(

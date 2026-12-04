@@ -9,8 +9,12 @@ export const MISSING_COMMAND_RESULT: BoundedCommandResult = {
 export async function readBoundedText(
   stream: ReadableStream<Uint8Array>,
   maximumBytes = 64 * 1024,
+  signal?: AbortSignal,
 ) {
   const reader = stream.getReader()
+  const cancel = () => void reader.cancel().catch(() => undefined)
+  if (signal?.aborted) cancel()
+  else signal?.addEventListener("abort", cancel, { once: true })
   const decoder = new TextDecoder()
   let remaining = maximumBytes
   let output = ""
@@ -25,6 +29,7 @@ export async function readBoundedText(
     }
     return output + decoder.decode()
   } finally {
+    signal?.removeEventListener("abort", cancel)
     reader.releaseLock()
   }
 }
@@ -34,6 +39,7 @@ export async function runBoundedCommand(
   command: readonly string[],
   signal: AbortSignal,
   spawnFailed: () => BoundedCommandResult = () => MISSING_COMMAND_RESULT,
+  options: { maximumStdoutBytes?: number } = {},
 ): Promise<BoundedCommandResult> {
   signal.throwIfAborted()
   let child: ReturnType<typeof Bun.spawn>
@@ -42,18 +48,35 @@ export async function runBoundedCommand(
   } catch {
     return spawnFailed()
   }
-  const stop = () => child.kill()
+  let killTimer: ReturnType<typeof setTimeout> | undefined
+  const stop = () => {
+    if (child.exitCode !== null) return
+    child.kill()
+    // A probe must not keep a search pending by ignoring graceful termination.
+    killTimer = setTimeout(() => {
+      if (child.exitCode === null) child.kill("SIGKILL")
+    }, 250)
+    killTimer.unref()
+  }
   signal.addEventListener("abort", stop, { once: true })
   try {
     const [exitCode, stdout, stderr] = await Promise.all([
       child.exited,
-      readBoundedText(child.stdout as ReadableStream<Uint8Array>),
-      readBoundedText(child.stderr as ReadableStream<Uint8Array>),
+      readBoundedText(
+        child.stdout as ReadableStream<Uint8Array>,
+        options.maximumStdoutBytes,
+        signal,
+      ),
+      readBoundedText(child.stderr as ReadableStream<Uint8Array>, undefined, signal),
     ])
     signal.throwIfAborted()
     return { exitCode, stdout, stderr }
   } finally {
     signal.removeEventListener("abort", stop)
-    if (child.exitCode === null) child.kill()
+    if (child.exitCode === null) {
+      if (!killTimer) stop()
+      await child.exited
+    }
+    clearTimeout(killTimer)
   }
 }

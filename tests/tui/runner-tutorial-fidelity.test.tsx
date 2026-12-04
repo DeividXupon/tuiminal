@@ -85,7 +85,7 @@ test.each([
   },
 )
 
-test("the Multi tutorial uses the live one-pane window and overflow rail on narrow terminals", async () => {
+test("the Multi tutorial uses the live scrollable grid on narrow terminals", async () => {
   const settings = getUiSettings()
   let demo: TestRendererSetup | undefined
   try {
@@ -95,13 +95,12 @@ test("the Multi tutorial uses the live one-pane window and overflow rail on narr
       height: 20,
     })
     await demo.renderOnce()
-    expect(demo.captureCharFrame()).toContain("1–1/2")
-    expect(demo.captureCharFrame()).toContain("+1")
+    expect(demo.captureCharFrame()).toContain("[Shift+M] Único")
     expect(demo.renderer.root.findDescendantById("runner-multi-tutorial-dev:api")).toBeDefined()
-    expect(demo.renderer.root.findDescendantById("runner-multi-tutorial-dev:web")).toBeUndefined()
+    expect(demo.renderer.root.findDescendantById("runner-multi-tutorial-dev:web")).toBeDefined()
     await act(async () => demo?.resize(120, 36))
     await demo.renderOnce()
-    expect(demo.captureCharFrame()).toContain("1–2/2")
+    expect(demo.captureCharFrame()).toContain("dev:web ready")
     expect(demo.renderer.root.findDescendantById("runner-multi-tutorial-dev:web")).toBeDefined()
   } finally {
     act(() => demo?.renderer.destroy())

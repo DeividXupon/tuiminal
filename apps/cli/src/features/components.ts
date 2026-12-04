@@ -56,3 +56,8 @@ export const previewTerminalAgentSound: FeatureModules["terminal"]["previewTermi
 export const listSshConfigProfiles: FeatureModules["terminal"]["listSshConfigProfiles"] = (
   ...args
 ) => requireFeature("terminal").listSshConfigProfiles(...args)
+
+export const discoverTerminalTtsEngines: FeatureModules["terminal"]["discoverTerminalTtsEngines"] =
+  (...args) => requireFeature("terminal").discoverTerminalTtsEngines(...args)
+export const previewTerminalTts: FeatureModules["terminal"]["previewTerminalTts"] = (...args) =>
+  requireFeature("terminal").previewTerminalTts(...args)

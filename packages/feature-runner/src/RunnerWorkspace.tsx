@@ -1,4 +1,4 @@
-import { withShortcutContext } from "@xupon/tuiminal-core/keyboard/react"
+import { ShortcutScope, withShortcutContext } from "@xupon/tuiminal-core/keyboard/react"
 import { homedir } from "node:os"
 import { basename, dirname } from "node:path"
 import type {
@@ -8,16 +8,13 @@ import type {
   SelectRenderable,
 } from "@opentui/core"
 import { useRenderer, useTerminalDimensions } from "@opentui/react"
-import { useConfiguredKeyboard as useKeyboard } from "@xupon/tuiminal-core/keyboard/react"
-import { translateUi } from "@xupon/tuiminal-core/i18n/index"
+import { getLanguage, translateUi } from "@xupon/tuiminal-core/i18n/index"
 import { COLORS, LAYOUT, panelBorder } from "@xupon/tuiminal-core/settings/theme"
-import { isActionPaletteKey } from "@xupon/tuiminal-core/ui/action-palette"
-import { directionalShortcutDirection } from "@xupon/tuiminal-core/ui/directional-shortcut"
 import { InlineButton } from "@xupon/tuiminal-core/ui/InlineButton"
 import { MountWhen } from "@xupon/tuiminal-core/ui/MountWhen"
 import { useActionPalette } from "@xupon/tuiminal-core/ui/use-action-palette"
 import { useWorkspaceRepaint } from "@xupon/tuiminal-core/ui/workspace-repaint"
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
+import { createElement, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { useRunnerAutostart } from "./hooks/use-runner-autostart"
 import { useRunnerBoxSelection } from "./hooks/use-runner-box-selection"
 import { useRunnerExecution } from "./hooks/use-runner-execution"
@@ -25,15 +22,14 @@ import { useRunnerLogBuffer } from "./hooks/use-runner-log-buffer"
 import { useRunnerLogFilter } from "./hooks/use-runner-log-filter"
 import { useRunnerNotifications } from "./hooks/use-runner-notifications"
 import { useRunnerPlans } from "./hooks/use-runner-plans"
+import { useRunnerWorkspaceKeyboard } from "./hooks/use-runner-workspace-keyboard"
+import { nextRunnerCategory, runnerFlowVisualStatus } from "./model/layout"
 import type { ExecutionLog, RunnerExecution } from "./model/execution"
 import { INITIAL_LOG_PREFERENCES, logPreferencesReducer } from "./model/log-preferences"
 import {
   type RunnerFocusPane,
-  runnerFocusDestination,
   runnerHistoryPanelHeight,
-  runnerLogIsAtBottom,
   runnerProjectCloseResult,
-  runnerProjectPickerShortcut,
 } from "./model/navigation"
 import type { RunnerNotice } from "./model/notice"
 import type { RunnerFlow } from "./model/plan"
@@ -45,7 +41,6 @@ import {
 } from "./model/status"
 import {
   type ProjectPickerMode,
-  RUNNER_CATEGORY_ICONS,
   RUNNER_DIRECTORY_PICKER_OPTION,
   RUNNER_PROJECT_TAB_SHORTCUTS,
   RUNNER_USE_DIRECTORY_OPTION,
@@ -59,7 +54,12 @@ import {
   serializeRunnerLogs,
 } from "./rendering/log-document"
 import { commandKey, fitLine, formatDuration, portAddress } from "./rendering/presentation"
-import { runnerExecutionLabel, runnerStatusMarker, runnerSummaryParts } from "./rendering/status"
+import {
+  runnerExecutionLabel,
+  runnerStatusLabel,
+  runnerStatusMarker,
+  runnerSummaryParts,
+} from "./rendering/status"
 import type { RunnerStatusOption } from "./rendering/status-select"
 import {
   createShellRunnerCommand,
@@ -106,8 +106,6 @@ import {
   runnerContentHeight,
   runnerHeaderLayout,
   runnerLogWidth,
-  runnerMultiCapacity,
-  runnerMultiLayout,
 } from "./ui/runner-layout"
 import { runnerPaletteActions } from "./ui/runner-palette-actions"
 export const Runner = withShortcutContext(
@@ -119,10 +117,13 @@ export const Runner = withShortcutContext(
 function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
   const renderer = useRenderer()
   const terminal = useTerminalDimensions()
+  const language = getLanguage()
   const shortRunner = terminal.height < 24
   const narrowRunner = terminal.width < 72
   const commandListRef = useRef<SelectRenderable | null>(null)
   const processListRef = useRef<SelectRenderable | null>(null)
+  const flowListRef = useRef<SelectRenderable | null>(null)
+  const multiScrollRef = useRef<ScrollBoxRenderable | null>(null)
   const manualInputRef = useRef<InputRenderable | null>(null)
   const processInputRef = useRef<InputRenderable | null>(null)
   const commandPanelRef = useRef<BoxRenderable | null>(null)
@@ -173,6 +174,8 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
   const focusSuspendedRef = useRef(false)
   focusSuspendedRef.current = configurationOpen || saveCommandModalOpen
   const [viewMode, setViewMode] = useState<RunnerViewMode>("single")
+  const [zoomed, setZoomed] = useState(false)
+  const [selectedFlowId, setSelectedFlowId] = useState<string | null>(null)
   const [listMode, setListMode] = useState<RunnerListMode>("commands")
   const [focusPane, setFocusPane] = useState<RunnerFocusPane>("commands")
   const actionPalette = useActionPalette({
@@ -203,9 +206,13 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
   } = useRunnerLogFilter(setLogFilterOpen)
   const [processInput, setProcessInput] = useState("")
   const [runnerNotice, setRunnerNotice] = useState<RunnerNotice | null>(null)
-  const [multiOffset, setMultiOffset] = useState(0)
   const [listeningPorts, setListeningPorts] = useState<RunnerListeningPort[]>([])
   const [pickerMode, setPickerMode] = useState<ProjectPickerMode>("closed")
+  const workspaceContext = projectAvailable === false ? "workspace-unavailable" : "workspace"
+  const shortcutContext =
+    pickerMode !== "closed"
+      ? "project-picker"
+      : `${workspaceContext}${viewMode === "multi" ? "-multi" : ""}${focusPane === "commands" && projectAvailable !== false ? "-list" : ""}`
   const [projects, setProjects] = useState<RunnerProject[]>([])
   const [projectSearch, setProjectSearch] = useState("")
   const [narrowPane, setNarrowPane] = useState<"commands" | "log">("commands")
@@ -220,12 +227,44 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
       listMode,
       historyExpanded,
       narrowPane,
+      zoomed,
     ]),
   )
   const [browserDirectory, setBrowserDirectory] = useState(homedir())
   const [directoryEntries, setDirectoryEntries] = useState<RunnerDirectoryEntry[]>([])
   const [directoryLoading, setDirectoryLoading] = useState(false)
   const [now, setNow] = useState(Date.now())
+  const projectViews = useRef(
+    new Map<
+      string,
+      {
+        commandId: string | null
+        executionId: string | null
+        flowId: string | null
+        list: RunnerListMode
+        manual: string
+        input: string
+        focus: RunnerFocusPane
+        history: boolean
+        zoom: boolean
+      }
+    >(),
+  )
+  const focusPaneRef = useRef(focusPane)
+  focusPaneRef.current = focusPane
+  const gridVisibleRef = useRef(false)
+  gridVisibleRef.current = viewMode === "multi" && !zoomed
+  projectViews.current.set(projectRoot, {
+    commandId: selectedCommandId,
+    executionId: selectedExecutionId,
+    flowId: selectedFlowId,
+    list: listMode,
+    manual: manualCommand,
+    input: processInput,
+    focus: focusPane,
+    history: historyExpanded,
+    zoom: zoomed,
+  })
   const notify = useRunnerNotifications(runnerNotice, discoveryError, projectPickerError)
 
   const refreshCommands = useCallback(async () => {
@@ -318,9 +357,25 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
       else directoryListRef.current?.focus()
       return
     }
-    if (viewMode === "single" && !loading) commandListRef.current?.focus()
-    setFocusPane("commands")
-  }, [active, directoryLoading, loading, pickerMode, projectsLoading, viewMode])
+    if (!loading) {
+      if (focusPaneRef.current === "log") {
+        ;(gridVisibleRef.current ? multiScrollRef.current : logScrollRef.current)?.focus()
+        return
+      }
+      if (focusPaneRef.current === "history") {
+        ;(historyListRef.current ?? historyPanelRef.current)?.focus()
+        return
+      }
+      const list =
+        listMode === "flows"
+          ? flowListRef.current
+          : listMode === "active"
+            ? processListRef.current
+            : commandListRef.current
+      ;(list ?? commandPanelRef.current)?.focus()
+      setFocusPane("commands")
+    }
+  }, [active, directoryLoading, loading, pickerMode, projectsLoading, listMode])
 
   const hasRunningExecutions = executions.some(
     (execution) => execution.status === "running" || execution.status === "stopping",
@@ -385,13 +440,9 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
     [bufferLog],
   )
 
-  const onExecutionStarted = useCallback(
-    (id: string) => {
-      setSelectedExecutionId(id)
-      if (narrowRunner) setNarrowPane("log")
-    },
-    [narrowRunner],
-  )
+  const onExecutionStarted = useCallback((id: string) => {
+    setSelectedExecutionId(id)
+  }, [])
   const { launchCommand, handlesRef } = useRunnerExecution({
     projectRoot,
     environmentProfiles,
@@ -405,12 +456,13 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
     notify,
     onStarted: onExecutionStarted,
   })
-  const { runCommand, runTargets, runFlow, stopFlow, restartFlow, flowStates } = useRunnerPlans({
-    projectRoot,
-    commands,
-    launchCommand,
-    notify,
-  })
+  const { runCommand, runTargets, runFlow, stopFlow, restartFlow, flowStates, activeFlowIds } =
+    useRunnerPlans({
+      projectRoot,
+      commands,
+      launchCommand,
+      notify,
+    })
 
   const runManualCommand = useCallback(
     (value = manualCommand) => {
@@ -503,24 +555,23 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
     }
   }, [])
 
-  const activateProject = useCallback(
-    (root: string) => {
-      setProjectRoot(root)
-      setSelectedCommandId(null)
-      setProjectAvailable(null)
-      setSelectedExecutionId(
-        executions.find((execution) => execution.projectRoot === root)?.id ?? null,
-      )
-      setPickerMode("closed")
-      setViewMode("single")
-      setListMode("commands")
-      setHistoryExpanded(false)
-      setFocusPane("commands")
-      setNarrowPane("commands")
-      setProjectSearch("")
-    },
-    [executions],
-  )
+  const activateProject = useCallback((root: string) => {
+    const previous = projectViews.current.get(root)
+    setProjectRoot(root)
+    setSelectedCommandId(previous?.commandId ?? null)
+    setSelectedFlowId(previous?.flowId ?? null)
+    setListMode(previous?.list ?? "commands")
+    setManualCommand(previous?.manual ?? "")
+    setProcessInput(previous?.input ?? "")
+    setProjectAvailable(null)
+    setSelectedExecutionId(previous?.executionId ?? null)
+    setPickerMode("closed")
+    setHistoryExpanded(previous?.history ?? false)
+    setZoomed(previous?.zoom ?? false)
+    setFocusPane(previous?.focus ?? "commands")
+    setNarrowPane(previous?.focus && previous.focus !== "commands" ? "log" : "commands")
+    setProjectSearch("")
+  }, [])
 
   const switchProject = useCallback(
     (root: string) => {
@@ -579,9 +630,8 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
   )
 
   const selectedCommand = commands.find((command) => command.id === selectedCommandId)
-  const selectedExecution =
-    executions.find((execution) => execution.id === selectedExecutionId) ??
-    executions.find((execution) => execution.projectRoot === projectRoot)
+  const selectedExecution = executions.find((execution) => execution.id === selectedExecutionId)
+  const selectedFlow = flows.find((flow) => flow.id === selectedFlowId) ?? flows[0]
   const cycleEnvironmentProfile = useCallback(() => {
     const options = [undefined, ...environmentProfiles.map((profile) => profile.id)]
     const currentIndex = options.indexOf(profileSelections[projectRoot])
@@ -609,6 +659,7 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
 
   const stopExecution = useCallback(
     (executionId: string) => {
+      if (executions.find((item) => item.id === executionId)?.status !== "running") return
       const handle = handlesRef.current.get(executionId)
       if (!handle) return
       appendLog(executionId, "encerrando processo…", "system")
@@ -623,7 +674,7 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
         notify({ source: "Runner", kind: "error", message })
       })
     },
-    [appendLog, handlesRef, notify],
+    [appendLog, handlesRef, notify, executions],
   )
 
   const stopSelectedExecution = useCallback(() => {
@@ -716,7 +767,7 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
       const latestExecution =
         activeExecution ??
         executions.find((execution) => execution.commandKey === selectedCommandKey)
-      if (latestExecution) setSelectedExecutionId(latestExecution.id)
+      setSelectedExecutionId(latestExecution?.id ?? null)
     },
     [executions, projectRoot],
   )
@@ -754,19 +805,26 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
 
   const focusCommandPane = useCallback(() => {
     setFocusPane("commands")
-    if (narrowRunner) setNarrowPane("commands")
+    setNarrowPane("commands")
     setTimeout(() => {
-      const list = listMode === "active" ? processListRef.current : commandListRef.current
+      const list =
+        listMode === "flows"
+          ? flowListRef.current
+          : listMode === "active"
+            ? processListRef.current
+            : commandListRef.current
       ;(list ?? commandPanelRef.current)?.focus()
     }, 0)
-  }, [listMode, narrowRunner])
+  }, [listMode])
 
   const focusLogPane = useCallback(() => {
-    if (viewMode !== "single") return
     setFocusPane("log")
-    if (narrowRunner) setNarrowPane("log")
-    setTimeout(() => logScrollRef.current?.focus(), 0)
-  }, [narrowRunner, viewMode])
+    setNarrowPane("log")
+    setTimeout(() => {
+      const target = viewMode === "multi" && !zoomed ? multiScrollRef.current : logScrollRef.current
+      target?.focus()
+    }, 0)
+  }, [viewMode, zoomed])
 
   const submitLogFilter = useCallback(() => {
     logFilterRef.current?.blur()
@@ -776,16 +834,16 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
   const closeLogFilter = useCallback(() => {
     logFilterRef.current?.blur()
     setLogFilterOpen(false)
-    commandListRef.current?.focus()
-  }, [logFilterRef])
+    focusLogPane()
+  }, [logFilterRef, focusLogPane])
 
   const focusHistoryPane = useCallback(() => {
     setFocusPane("history")
-    if (narrowRunner) setNarrowPane("log")
+    setNarrowPane("log")
     setTimeout(() => {
       ;(historyListRef.current ?? historyPanelRef.current)?.focus()
     }, 0)
-  }, [narrowRunner])
+  }, [])
 
   const toggleProcessList = useCallback(() => {
     const nextMode = listMode === "active" ? "commands" : "active"
@@ -800,84 +858,98 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
   }, [activeExecutions, listMode, narrowRunner])
 
   const toggleHistoryPane = useCallback(() => {
-    if (viewMode !== "single" || shortRunner) return
     if (historyExpanded) {
       setHistoryExpanded(false)
       focusLogPane()
       return
     }
+    if (viewMode === "multi") setZoomed(true)
     setHistoryExpanded(true)
     focusHistoryPane()
-  }, [focusHistoryPane, focusLogPane, historyExpanded, shortRunner, viewMode])
+  }, [focusHistoryPane, focusLogPane, historyExpanded, viewMode])
 
-  const multiPaneCapacity = runnerMultiCapacity(terminal.width)
-  const maxMultiOffset = Math.max(0, activeExecutions.length - multiPaneCapacity)
-  const visibleMultiExecutions = activeExecutions.slice(
-    multiOffset,
-    multiOffset + multiPaneCapacity,
+  const changeCategory = useCallback(
+    (mode: RunnerListMode) => {
+      setListMode(mode)
+      setFocusPane("commands")
+      if (narrowRunner) setNarrowPane("commands")
+      if (mode === "commands" && selectedCommand) selectCommand(selectedCommand.id)
+      if (mode === "active") setSelectedExecutionId(activeExecutions[0]?.id ?? null)
+      if (mode === "flows") setSelectedExecutionId(null)
+      setTimeout(() => {
+        const list =
+          mode === "flows"
+            ? flowListRef.current
+            : mode === "active"
+              ? processListRef.current
+              : commandListRef.current
+        ;(list ?? commandPanelRef.current)?.focus()
+      }, 0)
+    },
+    [narrowRunner, selectedCommand, selectCommand, activeExecutions],
   )
-  const hiddenMultiBefore = multiOffset
-  const hiddenMultiAfter = Math.max(
-    0,
-    activeExecutions.length - multiOffset - visibleMultiExecutions.length,
+  const toggleSelectedFlow = useCallback(
+    (flow: RunnerFlow) => {
+      if (activeFlowIds.has(flow.id))
+        void stopFlow(flow).catch((error) =>
+          notify({ source: "Runner", kind: "error", message: String(error) }),
+        )
+      else runFlow(flow)
+    },
+    [activeFlowIds, stopFlow, runFlow, notify],
   )
+  const toggleZoom = useCallback(() => {
+    setZoomed((value) => !value)
+    setFocusPane("log")
+    setNarrowPane("log")
+    setTimeout(() => {
+      const target = zoomed && viewMode === "multi" ? multiScrollRef.current : logScrollRef.current
+      target?.focus()
+    }, 0)
+  }, [zoomed, viewMode])
+  const showLogFilter = useCallback(() => {
+    if (viewMode === "multi") setZoomed(true)
+    setFocusPane("log")
+    setNarrowPane("log")
+    openLogFilter()
+  }, [viewMode, openLogFilter])
+  const focusProcessInput = useCallback(() => {
+    if (!selectedExecution || !handlesRef.current.has(selectedExecution.id)) return
+    if (viewMode === "multi") setZoomed(true)
+    setFocusPane("log")
+    setNarrowPane("log")
+    setTimeout(() => processInputRef.current?.focus(), 0)
+  }, [selectedExecution, handlesRef, viewMode])
 
-  useEffect(() => {
-    if (multiOffset > maxMultiOffset) setMultiOffset(maxMultiOffset)
-    if (
-      viewMode === "multi" &&
-      activeExecutions.length &&
-      !activeExecutions.some((execution) => execution.id === selectedExecutionId)
-    ) {
-      setSelectedExecutionId(activeExecutions[0]?.id ?? null)
-    }
-  }, [activeExecutions, maxMultiOffset, multiOffset, selectedExecutionId, viewMode])
+  const visibleMultiExecutions = [...latestRunnerExecutions(projectExecutions).values()].sort(
+    (a, b) => a.startedAt - b.startedAt,
+  )
 
   const toggleViewMode = useCallback(() => {
     setViewMode((current) => (current === "single" ? "multi" : "single"))
-    if (activeExecutions.length) {
-      const selectedIndex = Math.max(
-        0,
-        activeExecutions.findIndex((execution) => execution.id === selectedExecutionId),
-      )
-      setMultiOffset(Math.min(selectedIndex, maxMultiOffset))
-      setSelectedExecutionId(activeExecutions[selectedIndex]?.id ?? null)
-    }
-  }, [activeExecutions, maxMultiOffset, selectedExecutionId])
+    setZoomed(false)
+    setTimeout(() => {
+      if (focusPane === "commands") focusCommandPane()
+      else (viewMode === "single" ? multiScrollRef.current : logScrollRef.current)?.focus()
+    }, 0)
+  }, [focusPane, focusCommandPane, viewMode])
 
   const cycleActiveExecution = useCallback(
     (direction: number) => {
-      if (!activeExecutions.length) return
+      if (!visibleMultiExecutions.length) return
       const currentIndex = Math.max(
         0,
-        activeExecutions.findIndex((execution) => execution.id === selectedExecutionId),
+        visibleMultiExecutions.findIndex((execution) => execution.id === selectedExecutionId),
       )
       const nextIndex =
-        (currentIndex + direction + activeExecutions.length) % activeExecutions.length
-      setSelectedExecutionId(activeExecutions[nextIndex]?.id ?? null)
-      if (nextIndex < multiOffset) setMultiOffset(nextIndex)
-      else if (nextIndex >= multiOffset + multiPaneCapacity) {
-        setMultiOffset(nextIndex - multiPaneCapacity + 1)
-      }
+        (currentIndex + direction + visibleMultiExecutions.length) % visibleMultiExecutions.length
+      setSelectedExecutionId(visibleMultiExecutions[nextIndex]?.id ?? null)
     },
-    [activeExecutions, multiOffset, multiPaneCapacity, selectedExecutionId],
-  )
-
-  const slideMultiWindow = useCallback(
-    (direction: number) => {
-      const nextOffset = Math.max(0, Math.min(maxMultiOffset, multiOffset + direction))
-      if (nextOffset === multiOffset) return
-      setMultiOffset(nextOffset)
-      const enteringIndex =
-        direction > 0
-          ? Math.min(activeExecutions.length - 1, nextOffset + multiPaneCapacity - 1)
-          : nextOffset
-      setSelectedExecutionId(activeExecutions[enteringIndex]?.id ?? null)
-    },
-    [activeExecutions, maxMultiOffset, multiOffset, multiPaneCapacity],
+    [visibleMultiExecutions, selectedExecutionId],
   )
 
   const boxSelection = useRunnerBoxSelection({
+    shortcutContext,
     active:
       active &&
       !actionPalette.isOpen &&
@@ -891,7 +963,7 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
         : `runner-${focusPane === "commands" ? "command" : focusPane}-panel`,
     targets: [
       { id: "runner-command-panel", onFocus: focusCommandPane },
-      ...(viewMode === "single"
+      ...(viewMode === "single" || zoomed
         ? [
             { id: "runner-log-panel", onFocus: focusLogPane },
             ...(historyExpanded && !shortRunner
@@ -909,229 +981,72 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
     ],
   })
 
-  useKeyboard((key) => {
-    if (!active || key.defaultPrevented || actionPalette.isOpen || boxSelection.open) return
-    if ([configurationOpen, saveCommandModalOpen, Boolean(pendingAutostartReview)].includes(true))
-      return
-    const focusedId = renderer.currentFocusedRenderable?.id
-    const editingText =
-      focusedId === "runner-command-input" ||
-      focusedId === "runner-project-search" ||
-      focusedId === "runner-log-filter" ||
-      focusedId === "runner-process-input"
-    if (editingText) {
-      if (focusedId === "runner-command-input" && key.ctrl && key.name === "s") {
-        key.preventDefault()
-        key.stopPropagation()
-        openSaveCommandModal()
-        return
-      }
-      if (key.name === "escape") {
-        key.preventDefault()
-        if (focusedId === "runner-command-input") {
-          manualInputRef.current?.blur()
-          commandListRef.current?.focus()
-        } else if (focusedId === "runner-log-filter") {
-          closeLogFilter()
-        } else if (focusedId === "runner-process-input") {
-          processInputRef.current?.blur()
-          commandListRef.current?.focus()
-        } else {
-          projectSearchRef.current?.blur()
-          if (pickerMode === "directories") directoryListRef.current?.focus()
-          else projectListRef.current?.focus()
-        }
-      }
-      return
-    }
-    if (pickerMode !== "closed") {
-      if (key.name === "escape" || key.name === "q") {
-        setPickerMode("closed")
-        setProjectSearch("")
-      } else if (key.name === "/") {
-        key.preventDefault()
-        projectSearchRef.current?.focus()
-      }
-      return
-    }
-    if (key.name === "m" && !key.meta && !key.option && !key.super) {
-      key.preventDefault()
-      key.stopPropagation()
-      if (key.ctrl || key.shift) toggleViewMode()
-      else boxSelection.openSelection()
-      return
-    }
-    if (isActionPaletteKey(key)) {
-      key.preventDefault()
-      key.stopPropagation()
-      actionPalette.open()
-      return
-    }
-    if (key.ctrl && key.name === "y") {
-      key.preventDefault()
-      key.stopPropagation()
-      setConfigurationOpen(true)
-      return
-    }
-    if (runnerProjectPickerShortcut(key)) {
-      key.preventDefault()
-      key.stopPropagation()
-      void openProjectPicker()
-      return
-    }
-    if (key.name === "x" && !key.ctrl && !key.meta && !key.option && !key.super) {
-      key.preventDefault()
-      key.stopPropagation()
-      closeProject(projectRoot)
-      return
-    }
-    const keyboardPane: RunnerFocusPane | null =
-      focusedId === "runner-log-scroll"
-        ? "log"
-        : focusedId === "runner-history-panel" || focusedId === "runner-history-list"
-          ? "history"
-          : focusedId === "runner-command-list" ||
-              focusedId === "runner-process-list" ||
-              focusedId === "runner-command-panel"
-            ? "commands"
-            : null
-    const focusDestination =
-      viewMode === "single" && keyboardPane
-        ? runnerFocusDestination(keyboardPane, key.name, {
-            historyIndex:
-              focusedId === "runner-history-list"
-                ? (historyListRef.current?.getSelectedIndex() ?? 0)
-                : 0,
-            historyAvailable: historyExpanded && projectExecutions.length > 0,
-            logAtBottom: logScrollRef.current
-              ? runnerLogIsAtBottom(
-                  logScrollRef.current.scrollTop,
-                  logScrollRef.current.scrollHeight,
-                  logScrollRef.current.viewport.height,
-                )
-              : false,
-          })
-        : null
-    if (focusDestination) {
-      key.preventDefault()
-      key.stopPropagation()
-      if (focusDestination === "commands") focusCommandPane()
-      else if (focusDestination === "history") focusHistoryPane()
-      else focusLogPane()
-      return
-    }
-    if (key.name === "p" && projectAvailable === false) {
-      void openProjectPicker()
-      return
-    }
-    const multiWindowDirection = viewMode === "multi" ? directionalShortcutDirection(key) : null
-    if (multiWindowDirection) {
-      key.preventDefault()
-      slideMultiWindow(multiWindowDirection)
-      return
-    }
-    if (
-      key.name === "a" &&
-      !key.ctrl &&
-      !key.option &&
-      !key.meta &&
-      (viewMode !== "multi" || key.shift)
-    ) {
-      actionPalette.open()
-      return
-    }
-    if (key.name === "s") {
-      toggleHistoryPane()
-      return
-    }
-    if (key.name === "e") {
-      cycleEnvironmentProfile()
-      return
-    }
-    if (
-      key.name === "f" &&
-      !key.ctrl &&
-      !key.option &&
-      !key.meta &&
-      (viewMode !== "multi" || key.shift)
-    ) {
-      openLogFilter()
-      return
-    }
-    if (key.name === "v") {
-      cycleLogStream()
-      return
-    }
-    if (key.name === "t") {
-      dispatchLogPreferences({ type: "toggle-timestamps" })
-      return
-    }
-    if (key.name === "y") {
-      copySelectedLogs()
-      return
-    }
-    if (key.ctrl && key.name === "x") {
-      key.preventDefault()
-      key.stopPropagation()
-      exportSelectedLogs()
-      return
-    }
-    if (key.name === "i" && selectedExecution && handlesRef.current.has(selectedExecution.id)) {
-      processInputRef.current?.focus()
-      return
-    }
-    if (key.name === "o") {
-      openSelectedPort()
-      return
-    }
-    if (key.name === "u") {
-      copySelectedPort()
-      return
-    }
-    if (key.name === "h") {
-      sendSelectedPortToHttp()
-      return
-    }
-    if (key.name === "delete") {
-      deleteSelectedSavedCommand()
-      return
-    }
-    if (viewMode === "multi") {
-      if (key.name === "left") {
-        cycleActiveExecution(-1)
-        return
-      }
-      if (key.name === "right") {
-        cycleActiveExecution(1)
-        return
-      }
-    }
-    const projectShortcutIndex = RUNNER_PROJECT_TAB_SHORTCUTS.findIndex(
-      (shortcut) =>
-        ![key.ctrl, key.meta, key.option, key.shift, key.super].some(Boolean) &&
-        key.name === shortcut,
-    )
-    const shortcutProject = openedProjects[projectShortcutIndex]
-    if (shortcutProject) {
-      key.preventDefault()
-      switchProject(shortcutProject.path)
-      return
-    }
-    if (key.name === "/") {
-      key.preventDefault()
-      if (narrowRunner) setNarrowPane("commands")
-      setListMode("commands")
-      manualInputRef.current?.focus()
-    } else if (key.name === "p" && (activeExecutions.length || listMode === "active")) {
-      toggleProcessList()
-    } else if (key.name === "c") clearSelectedLogs()
-    else if (key.name === "d") void refreshCommands()
-    else if (key.name === "tab" && narrowRunner) {
-      key.preventDefault()
-      if (narrowPane === "commands") focusLogPane()
-      else focusCommandPane()
-    } else if (key.name === "[") cycleExecution(-1)
-    else if (key.name === "]") cycleExecution(1)
+  useRunnerWorkspaceKeyboard({
+    active,
+    blocked:
+      actionPalette.isOpen ||
+      boxSelection.open ||
+      configurationOpen ||
+      saveCommandModalOpen ||
+      Boolean(pendingAutostartReview),
+    shortcutContext,
+    pickerMode,
+    focusPane,
+    zoomed,
+    historyExpanded,
+    logFilterOpen,
+    grid: viewMode === "multi" && !zoomed,
+    projectUnavailable: projectAvailable === false,
+    manualInputRef,
+    processInputRef,
+    projectSearchRef,
+    projectListRef,
+    directoryListRef,
+    focusCommands: focusCommandPane,
+    focusLog: focusLogPane,
+    closeFilter: closeLogFilter,
+    openFilter: showLogFilter,
+    closePicker: () => {
+      setPickerMode("closed")
+      setProjectSearch("")
+      focusCommandPane()
+    },
+    openPicker: openProjectPicker,
+    openSave: openSaveCommandModal,
+    openActions: actionPalette.open,
+    openConfiguration: () => setConfigurationOpen(true),
+    toggleView: toggleViewMode,
+    toggleZoom,
+    toggleHistory: toggleHistoryPane,
+    chooseBox: boxSelection.openSelection,
+    cycleCategory: (direction) => changeCategory(nextRunnerCategory(listMode, direction)),
+    cycleGrid: cycleActiveExecution,
+    switchProject: (index) => {
+      const project = openedProjects[index]
+      if (project) switchProject(project.path)
+    },
+    closeProject: () => closeProject(projectRoot),
+    focusManual: () => {
+      changeCategory("commands")
+      setTimeout(() => manualInputRef.current?.focus(), 0)
+    },
+    actions: {
+      e: cycleEnvironmentProfile,
+      v: cycleLogStream,
+      t: () => dispatchLogPreferences({ type: "toggle-timestamps" }),
+      y: copySelectedLogs,
+      export: exportSelectedLogs,
+      i: focusProcessInput,
+      o: openSelectedPort,
+      u: copySelectedPort,
+      http: sendSelectedPortToHttp,
+      delete: deleteSelectedSavedCommand,
+      p: toggleProcessList,
+      c: clearSelectedLogs,
+      d: refreshCommands,
+      "[": () => cycleExecution(-1),
+      "]": () => cycleExecution(1),
+    },
   })
 
   const latestByCommand = useMemo(() => latestRunnerExecutions(executions), [executions])
@@ -1146,18 +1061,18 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
         const key = commandKey(projectRoot, command.id)
         const execution = latestByCommand.get(key)
         const status = runnerVisualStatus(execution)
-        const marker = execution
-          ? runnerStatusMarker(status)
-          : RUNNER_CATEGORY_ICONS[command.category]
+        const marker = runnerStatusMarker(status)
         return {
           name: `${marker} ${command.label}`,
           marker,
-          description: command.displayCommand,
+          description: execution
+            ? runnerExecutionLabel(execution, language).replace(`${marker} `, "")
+            : translateUi(runnerStatusLabel(status), language),
           value: command.id,
           status,
         }
       }),
-    [latestByCommand, commands, projectRoot],
+    [latestByCommand, commands, projectRoot, language],
   )
   const normalizedProjectSearch = projectSearch.trim().toLocaleLowerCase()
   const filteredProjects = projects.filter(
@@ -1214,8 +1129,20 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
     ? latestByCommand.get(commandKey(projectRoot, selectedCommand.id))?.status
     : undefined
   const footerActions = runnerFooterActions({
-    selectedCommandState,
-    hasCommand: Boolean(selectedCommand),
+    selectedCommandState:
+      listMode === "flows"
+        ? activeFlowIds.has(selectedFlow?.id ?? "")
+          ? "running"
+          : runnerFlowVisualStatus(flowStates.get(selectedFlow?.id ?? "") ?? [])
+        : listMode === "active"
+          ? selectedExecution?.status
+          : selectedCommandState,
+    hasCommand:
+      listMode === "flows"
+        ? Boolean(selectedFlow)
+        : listMode === "active"
+          ? Boolean(selectedExecution)
+          : Boolean(selectedCommand),
     savedCommand: selectedCommand?.source === "saved",
     hasProfiles: environmentProfiles.length > 0,
     hasExecution: Boolean(selectedExecution),
@@ -1228,7 +1155,12 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
     showTimestamps,
     focusLogPane,
     focusCommandPane,
-    toggleCommand: () => toggleCommand(selectedCommand),
+    toggleCommand: () => {
+      if (listMode === "flows") {
+        if (selectedFlow) toggleSelectedFlow(selectedFlow)
+      } else if (listMode === "active") stopSelectedExecution()
+      else toggleCommand(selectedCommand)
+    },
     toggleViewMode,
     chooseBox: boxSelection.openSelection,
     toggleHistoryPane,
@@ -1236,7 +1168,7 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
     deleteSelectedSavedCommand,
     openConfiguration: () => setConfigurationOpen(true),
     openPalette: actionPalette.open,
-    openFilter: openLogFilter,
+    openFilter: showLogFilter,
     submitFilter: submitLogFilter,
     closeFilter: closeLogFilter,
     cycleLogStream,
@@ -1244,50 +1176,37 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
     copySelectedLogs,
     exportSelectedLogs,
     clearSelectedLogs,
+    viewMode,
+    zoomed,
+    toggleZoom,
   })
-  const showCommandFooter =
-    pickerMode === "closed" &&
-    projectAvailable !== false &&
-    viewMode === "single" &&
-    listMode === "commands" &&
-    focusPane !== "log" &&
-    !(focusPane === "history" && historyExpanded)
   const logFooterActions =
     logFilterOpen && logFilterFocused ? footerActions.filter : footerActions.log
-  const showLogFooter =
-    pickerMode === "closed" &&
-    projectAvailable !== false &&
-    viewMode === "single" &&
-    focusPane === "log"
   const footerHeight =
-    showCommandFooter || showLogFooter
+    pickerMode === "closed" && projectAvailable !== false
       ? runnerCommandFooterHeight(
-          showLogFooter ? logFooterActions : footerActions.commands,
+          focusPane !== "commands" ? logFooterActions : footerActions.commands,
           terminal.width - LAYOUT.outerPadding * 2,
         )
       : 1
   const runnerPanelHeight = runnerContentHeight(terminal, footerHeight)
   const commandPanelHeight = runnerPanelHeight
-  const { multiRailWidth, multiPaneWidth } = runnerMultiLayout(
-    terminal.width,
-    commandPanelWidth,
-    visibleMultiExecutions.length,
-    hiddenMultiBefore,
-    hiddenMultiAfter,
-  )
-  const multiLogHeight = Math.max(4, runnerPanelHeight - 6)
   const showCommandDetails =
     listMode === "commands" && terminal.height >= 28 && commandPanelHeight >= 10
-  const logWidth = runnerLogWidth(terminal.width, commandPanelWidth)
+  const logWidth =
+    zoomed && focusPane !== "commands"
+      ? terminal.width - 6
+      : runnerLogWidth(terminal.width, commandPanelWidth)
   const selectedProcessHandle = selectedExecution
     ? handlesRef.current.get(selectedExecution.id)
     : undefined
   const logControlsHeight = (logFilterOpen ? 1 : 0) + (selectedProcessHandle ? 1 : 0)
   const historyPanelHeight = historyExpanded
-    ? runnerHistoryPanelHeight(projectExecutions.length, shortRunner)
-    : shortRunner
-      ? 0
-      : 1
+    ? Math.min(
+        Math.floor(runnerPanelHeight / 2),
+        runnerHistoryPanelHeight(projectExecutions.length, false),
+      )
+    : 1
   const logHeight = Math.max(
     shortRunner ? 2 : 5,
     runnerPanelHeight - 4 - logControlsHeight - historyPanelHeight,
@@ -1340,7 +1259,7 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
       : runnerSummaryParts(
           commands.length,
           currentSummary,
-          narrowRunner ? 0 : Math.floor(terminal.width / 2),
+          narrowRunner ? 12 : Math.floor(terminal.width / 2),
         )
   const displayedRunnerSummary = summaryParts.map((part) => part.text).join("")
   const processOptions: RunnerStatusOption[] = activeExecutions.map((execution) => {
@@ -1355,7 +1274,9 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
   const { newProjectLabel, newProjectWidth, projectTabAreaWidth, projectTabWidth } =
     runnerHeaderLayout(terminal.width, displayedRunnerSummary, openedProjects.length)
 
-  return (
+  return createElement(
+    ShortcutScope,
+    { context: shortcutContext, rootId: "runner-workspace" },
     <RunnerSurface id="runner-workspace">
       <RunnerHeader
         {...{
@@ -1431,110 +1352,159 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
           focusCommands={focusCommandPane}
           focusLog={focusLogPane}
         >
-          {!narrowRunner || narrowPane === "commands" ? (
-            <RunnerCommandColumn narrow={narrowRunner} width={commandPanelWidth}>
-              <RunnerCommandPanel
-                {...{
-                  commandPanelRef,
-                  focusPane,
-                  compactCommandHeader,
-                  listMode,
-                  commands,
-                  setListMode,
-                  commandListRef,
-                  activeExecutions,
-                  setSelectedExecutionId,
-                  processListRef,
-                  loading,
-                  refreshCommands,
-                  commandPanelWidth,
-                  setFocusPane,
-                  manualInputRef,
-                  manualCommand,
-                  setManualCommand,
-                  runManualCommand,
-                  openSaveCommandModal,
-                  processOptions,
-                  selectedExecution,
-                  narrowRunner,
-                  setNarrowPane,
-                  discoveryError,
-                  commandOptions,
-                  selectedCommandIndex,
-                  selectCommand,
-                  toggleCommand,
-                  openProjectPicker,
-                  selectedCommand,
-                  showCommandDetails,
-                  selectedCommandExecution,
-                  boxSelection,
-                }}
-              />
-            </RunnerCommandColumn>
-          ) : null}
+          <RunnerCommandColumn
+            narrow={narrowRunner}
+            width={commandPanelWidth}
+            visible={
+              (!narrowRunner || narrowPane === "commands") && (!zoomed || focusPane === "commands")
+            }
+          >
+            <RunnerCommandPanel
+              changeCategory={changeCategory}
+              stopExecution={stopExecution}
+              flowNavigation={{
+                flows,
+                states: flowStates,
+                selectedId: selectedFlow?.id ?? null,
+                listRef: flowListRef,
+                select: (id) => {
+                  setSelectedFlowId(id)
+                  setSelectedExecutionId(null)
+                },
+                toggle: toggleSelectedFlow,
+              }}
+              {...{
+                commandPanelRef,
+                focusPane,
+                compactCommandHeader,
+                listMode,
+                commands,
+                setListMode,
+                commandListRef,
+                activeExecutions,
+                setSelectedExecutionId,
+                processListRef,
+                loading,
+                refreshCommands,
+                commandPanelWidth,
+                setFocusPane,
+                manualInputRef,
+                manualCommand,
+                setManualCommand,
+                runManualCommand,
+                openSaveCommandModal,
+                processOptions,
+                selectedExecution,
+                narrowRunner,
+                setNarrowPane,
+                discoveryError,
+                commandOptions,
+                selectedCommandIndex,
+                selectCommand,
+                toggleCommand,
+                openProjectPicker,
+                selectedCommand,
+                showCommandDetails,
+                selectedCommandExecution,
+                boxSelection,
+              }}
+            />
+          </RunnerCommandColumn>
 
-          {!narrowRunner || narrowPane === "log" ? (
-            viewMode === "multi" ? (
-              <MultiProcessPanel
-                boxOverlay={boxSelection.overlay}
-                activeExecutions={activeExecutions}
-                multiOffset={multiOffset}
-                visibleMultiExecutions={visibleMultiExecutions}
-                hiddenMultiBefore={hiddenMultiBefore}
-                slideMultiWindow={slideMultiWindow}
-                multiRailWidth={multiRailWidth}
-                selectedExecution={selectedExecution}
-                now={now}
-                listeningPorts={listeningPorts}
-                multiPaneWidth={multiPaneWidth}
-                logStream={logStream}
-                logFilter={logFilter}
-                multiLogHeight={multiLogHeight}
-                setSelectedExecutionId={setSelectedExecutionId}
-                showTimestamps={showTimestamps}
-                hiddenMultiAfter={hiddenMultiAfter}
-              />
-            ) : (
-              <RunnerLogPanel
-                {...{
-                  focusPane,
-                  shortRunner,
-                  runnerNotice,
-                  logWidth,
-                  selectedExecution,
-                  now,
-                  logFilterOpen,
-                  attachLogFilter,
-                  logFilter,
-                  dispatchLogPreferences,
-                  submitLogFilter,
-                  logFilterRef,
-                  logStream,
-                  logScrollRef,
-                  selectedLogs,
-                  selectedLogDocument,
-                  logHeight,
-                  boxSelection,
-                  selectedProcessHandle,
-                  processInputRef,
-                  processInput,
-                  setProcessInput,
-                  submitProcessInput,
-                  setFocusPane,
-                  historyExpanded,
-                  historyPanelRef,
-                  historyPanelHeight,
-                  toggleHistoryPane,
-                  historyOptions,
-                  historyListRef,
-                  selectedHistoryIndex,
-                  setSelectedExecutionId,
-                  focusLogPane,
-                  projectExecutions,
-                }}
-              />
-            )
-          ) : null}
+          <box
+            visible={(!narrowRunner || narrowPane === "log") && viewMode === "multi" && !zoomed}
+            style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}
+          >
+            <MultiProcessPanel
+              visible={
+                active && (!narrowRunner || narrowPane === "log") && viewMode === "multi" && !zoomed
+              }
+              width={
+                narrowRunner
+                  ? terminal.width - 2
+                  : terminal.width - commandPanelWidth - LAYOUT.gap - 2
+              }
+              height={runnerPanelHeight}
+              focused={focusPane === "log"}
+              onFocus={focusLogPane}
+              onZoom={() => {
+                setZoomed(true)
+                setFocusPane("log")
+                setTimeout(() => logScrollRef.current?.focus(), 0)
+              }}
+              scrollRef={multiScrollRef}
+              boxOverlay={boxSelection.overlay}
+              visibleMultiExecutions={visibleMultiExecutions}
+              selectedExecution={selectedExecution}
+              now={now}
+              logStream={logStream}
+              logFilter={logFilter}
+              setSelectedExecutionId={setSelectedExecutionId}
+              showTimestamps={showTimestamps}
+            />
+          </box>
+          <box
+            visible={(!narrowRunner || narrowPane === "log") && (viewMode === "single" || zoomed)}
+            style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}
+          >
+            <RunnerLogPanel
+              selectedCommand={selectedCommand}
+              projectName={basename(projectRoot)}
+              selectedFlow={listMode === "flows" && !zoomed ? selectedFlow : undefined}
+              flowStates={flowStates.get(selectedFlow?.id ?? "")}
+              commands={commands}
+              previousExecution={Boolean(
+                selectedExecution &&
+                  (selectedExecution.endedAt !== null ||
+                    latestByCommand.get(selectedExecution.commandKey)?.id !== selectedExecution.id),
+              )}
+              attempt={
+                selectedExecution
+                  ? projectExecutions.filter(
+                      (item) =>
+                        item.commandKey === selectedExecution.commandKey &&
+                        item.startedAt <= selectedExecution.startedAt,
+                    ).length
+                  : 0
+              }
+              {...{
+                focusPane,
+                runnerNotice,
+                logWidth,
+                selectedExecution,
+                now,
+                logFilterOpen,
+                attachLogFilter,
+                logFilter,
+                dispatchLogPreferences,
+                submitLogFilter,
+                logFilterRef,
+                logStream,
+                logScrollRef,
+                selectedLogs,
+                selectedLogDocument,
+                logHeight,
+                boxSelection,
+                selectedProcessHandle,
+                processInputRef,
+                processInput,
+                setProcessInput,
+                submitProcessInput,
+                setFocusPane,
+                historyExpanded,
+                historyPanelRef,
+                historyPanelHeight,
+                toggleHistoryPane,
+                historyOptions,
+                historyListRef,
+                selectedHistoryIndex,
+                setSelectedExecutionId,
+                focusLogPane,
+                projectExecutions,
+              }}
+              shortRunner={false}
+            />
+          </box>
         </RunnerPanels>
       )}
 
@@ -1591,14 +1561,13 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
               deleteSelectedSavedCommand,
               toggleViewMode,
               toggleHistoryPane,
-              viewMode,
-              openLogFilter,
+              openLogFilter: showLogFilter,
               cycleLogStream,
               dispatchLogPreferences,
               copySelectedLogs,
               exportSelectedLogs,
               clearSelectedLogs,
-              processInputRef,
+              focusProcessInput,
               selectedProcessHandle,
               openSelectedPort,
               selectedPortUrl,
@@ -1621,7 +1590,8 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
           onChanged={() => void refreshCommands()}
           onClose={() => {
             setConfigurationOpen(false)
-            setTimeout(() => commandListRef.current?.focus(), 0)
+            if (focusPane === "commands") focusCommandPane()
+            else focusLogPane()
           }}
         />
       ) : null}
@@ -1644,6 +1614,6 @@ function RunnerLive({ active, onOpenHttp }: RunnerWorkspaceProps) {
           onClose={dismissAutostart}
         />
       ) : null}
-    </RunnerSurface>
+    </RunnerSurface>,
   )
 }

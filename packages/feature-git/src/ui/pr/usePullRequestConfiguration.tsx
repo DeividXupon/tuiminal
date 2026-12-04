@@ -3,7 +3,7 @@ import { useState } from "react"
 import type { PullRequestProfile } from "../../model/pr/config"
 import { updatePullRequestSection } from "../../model/pr/sections"
 import type { PullRequestSection } from "../../model/pr/types"
-import { updatePullRequestProfile } from "../../storage/pr/config"
+import { updatePullRequestConfig } from "../../storage/pr/config"
 import {
   SectionEditorModal,
   type SectionEditorMode,
@@ -44,10 +44,12 @@ export function usePullRequestConfiguration({
   setNotice: (notice: string) => void
 }) {
   const [editor, setEditor] = useState<EditorState | null>(null)
-  const persist = (update: Parameters<typeof updatePullRequestProfile>[0]["update"]) => {
+  const persist = (update: (sections: PullRequestSection[]) => PullRequestSection[]) => {
     if (!target) return false
     try {
-      updatePullRequestProfile({ root: target.root, update, fallbackProfile: target.profile })
+      updatePullRequestConfig((config) => {
+        config.sections = update(config.sections)
+      })
       setNotice("")
       refresh()
       return true
@@ -61,10 +63,7 @@ export function usePullRequestConfiguration({
     if (!editor || !target) return
     if (editor.id) {
       const editorId = editor.id
-      persist((profile) => ({
-        ...profile,
-        sections: updatePullRequestSection(profile.sections, editorId, values),
-      }))
+      persist((sections) => updatePullRequestSection(sections, editorId, values))
       clearQuery()
     }
     setEditor(null)

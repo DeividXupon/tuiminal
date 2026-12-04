@@ -1,70 +1,47 @@
 import { COLORS } from "@xupon/tuiminal-core/settings/theme"
 import { InlineButton } from "@xupon/tuiminal-core/ui/InlineButton"
 import type { RunnerCommandPanelProps } from "./runner-view-types"
+
 export function RunnerCommandHeader({
-  compactCommandHeader,
   listMode,
-  commands,
   setListMode,
   commandListRef,
-  activeExecutions,
-  setSelectedExecutionId,
   processListRef,
-  loading,
-  refreshCommands,
+  flowNavigation,
+  changeCategory,
 }: Pick<
   RunnerCommandPanelProps,
-  | "compactCommandHeader"
   | "listMode"
-  | "commands"
   | "setListMode"
   | "commandListRef"
-  | "activeExecutions"
-  | "setSelectedExecutionId"
   | "processListRef"
-  | "loading"
-  | "refreshCommands"
+  | "flowNavigation"
+  | "changeCategory"
 >) {
   return (
-    <box style={{ height: 1, flexShrink: 0, flexDirection: "row" }}>
-      <InlineButton
-        id="runner-command-mode"
-        label={
-          compactCommandHeader
-            ? `${listMode === "active" ? "[P] " : ""}CMD ${commands.length}`
-            : `${listMode === "active" ? "[P] " : ""}COMANDOS ${commands.length}`
-        }
-        accent={COLORS.runner}
-        active={listMode === "commands"}
-        onPress={() => {
-          setListMode("commands")
-          setTimeout(() => commandListRef.current?.focus(), 0)
-        }}
-      />
-      <InlineButton
-        id="runner-active-mode"
-        label={
-          compactCommandHeader
-            ? `${listMode === "commands" ? "[P] " : ""}ATIV ${activeExecutions.length}`
-            : `${listMode === "commands" ? "[P] " : ""}ATIVOS ${activeExecutions.length}`
-        }
-        accent={COLORS.success}
-        active={listMode === "active"}
-        onPress={() => {
-          setListMode("active")
-          setSelectedExecutionId(activeExecutions[0]?.id ?? null)
-          setTimeout(() => processListRef.current?.focus(), 0)
-        }}
-      />
-      {listMode === "commands" ? (
+    <box style={{ flexShrink: 0, flexDirection: "row", flexWrap: "wrap", minHeight: 1 }}>
+      {(["commands", "active", "flows"] as const).map((mode) => (
         <InlineButton
-          id="runner-scan"
-          label={compactCommandHeader ? "[D]" : "[D] Scan"}
+          key={mode}
+          id={`runner-${mode === "commands" ? "command" : mode}-mode`}
+          label={{ commands: "Comandos", active: "Ativos", flows: "Flows" }[mode]}
           accent={COLORS.runner}
-          disabled={loading}
-          onPress={() => void refreshCommands()}
+          active={listMode === mode}
+          onPress={() => {
+            if (changeCategory) return changeCategory(mode)
+            setListMode(mode)
+            setTimeout(() => {
+              const ref =
+                mode === "commands"
+                  ? commandListRef
+                  : mode === "active"
+                    ? processListRef
+                    : flowNavigation?.listRef
+              ref?.current?.focus()
+            }, 0)
+          }}
         />
-      ) : null}
+      ))}
     </box>
   )
 }

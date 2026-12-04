@@ -150,6 +150,7 @@ export function TutorialPane({
         <box {...(metadataId ? { id: metadataId } : {})} style={{ height: 1, flexShrink: 0 }}>
           <TerminalPaneMetadata
             sessionId={sessionId}
+            backgroundColor={COLORS.canvas}
             context={tutorialRepositoryContext(remote)}
             sync={sync}
             agentOrigin={origin}

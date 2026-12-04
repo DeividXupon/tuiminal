@@ -169,12 +169,12 @@ export const RUNNER_TUTORIAL_BASICS_MESSAGES = [
     "프로세스 포트",
   ],
   [
-    "Quando há portas detectadas, selecione uma para abrir a URL com [O] ou copiá-la com [U]. No workspace integrado, [H] envia a URL ao HTTP. Este endereço é apenas ilustrativo.",
-    "When ports are detected, select one to open its URL with [O] or copy it with [U]. In the integrated workspace, [H] sends the URL to HTTP. This address is only illustrative.",
-    "Cuando se detectan puertos, selecciona uno para abrir su URL con [O] o copiarla con [U]. En el workspace integrado, [H] envía la URL a HTTP. Esta dirección es solo ilustrativa.",
-    "検出されたポートを選び、[O] で URL を開くか [U] でコピーします。統合ワークスペースでは [H] で HTTP に送れます。このアドレスは説明用です。",
-    "检测到端口后，可选择端口并按 [O] 打开 URL，或按 [U] 复制。集成工作区中 [H] 将 URL 发送到 HTTP。此地址仅作示例。",
-    "포트가 감지되면 선택하여 [O]로 URL을 열거나 [U]로 복사합니다. 통합 워크스페이스에서는 [H]로 HTTP에 URL을 보냅니다. 이 주소는 예시입니다.",
+    "Quando há portas detectadas, selecione uma para abrir a URL com [O] ou copiá-la com [U]. No workspace integrado, [Ctrl+O] envia a URL ao HTTP. Este endereço é apenas ilustrativo.",
+    "When ports are detected, select one to open its URL with [O] or copy it with [U]. In the integrated workspace, [Ctrl+O] sends the URL to HTTP. This address is only illustrative.",
+    "Cuando se detectan puertos, selecciona uno para abrir su URL con [O] o copiarla con [U]. En el workspace integrado, [Ctrl+O] envía la URL a HTTP. Esta dirección es solo ilustrativa.",
+    "検出されたポートを選び、[O] で URL を開くか [U] でコピーします。統合ワークスペースでは [Ctrl+O] で HTTP に送れます。このアドレスは説明用です。",
+    "检测到端口后，可选择端口并按 [O] 打开 URL，或按 [U] 复制。集成工作区中 [Ctrl+O] 将 URL 发送到 HTTP。此地址仅作示例。",
+    "포트가 감지되면 선택하여 [O]로 URL을 열거나 [U]로 복사합니다. 통합 워크스페이스에서는 [Ctrl+O]로 HTTP에 URL을 보냅니다. 이 주소는 예시입니다.",
   ],
   [
     "Consultar execuções anteriores",

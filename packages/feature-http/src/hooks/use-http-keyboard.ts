@@ -40,7 +40,7 @@ export function useHttpKeyboard({
     const currentState = stateRef.current
     const key = remapShortcutForFocus(
       "http",
-      httpShortcutContext(currentState.activePane, currentState.overlay),
+      httpShortcutContext(currentState.activePane, currentState.overlay, collectionSettingsActive),
       physicalKey,
       renderer.currentFocusedRenderable,
     )
@@ -69,7 +69,8 @@ export function useHttpKeyboard({
       )
     )
       return
-    if (currentDocument && requestTableOwnsKey(currentState, requestTableKeyRef, key)) return
+    if (currentDocument && requestTableOwnsKey(currentState, requestTableKeyRef, physicalKey))
+      return
     const command = resolveHttpKeyboardCommand({
       key,
       focusedId,

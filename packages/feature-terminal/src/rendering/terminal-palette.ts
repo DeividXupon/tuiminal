@@ -1,6 +1,18 @@
 import type { TerminalColors } from "@opentui/core"
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i
+export const DEFAULT_TERMINAL_BACKGROUND = "#000000"
+
+export function hostTerminalPalette(
+  colors: TerminalColors,
+  previousBackground = DEFAULT_TERMINAL_BACKGROUND,
+) {
+  const background = colors.defaultBackground
+  return {
+    sequence: hostTerminalPaletteSequence(colors),
+    backgroundColor: background && HEX_COLOR.test(background) ? background : previousBackground,
+  }
+}
 
 function oscColor(code: string, color: string | null) {
   if (!color || !HEX_COLOR.test(color)) return ""

@@ -4,14 +4,12 @@ import type { TestRendererSetup } from "@opentui/core/testing"
 import { testRender } from "@opentui/react/test-utils"
 import { act, useState } from "react"
 import { DEFAULT_ISSUE_CONFIG } from "../../packages/feature-git/src/model/issue/config"
-import { DEFAULT_GIT_DIFFS_CONFIG } from "../../packages/feature-git/src/model/local-target"
 import { DEFAULT_PULL_REQUEST_CONFIG } from "../../packages/feature-git/src/model/pr/config"
 import * as git from "../../packages/feature-git/src/services/git"
 import * as auth from "../../packages/feature-git/src/services/github/auth"
 import * as catalog from "../../packages/feature-git/src/services/github/repository-catalog"
 import * as local from "../../packages/feature-git/src/services/local-target"
 import * as issues from "../../packages/feature-git/src/storage/issue/config"
-import * as diffs from "../../packages/feature-git/src/storage/local/config"
 import * as prs from "../../packages/feature-git/src/storage/pr/config"
 import { useGitConfiguration } from "../../packages/feature-git/src/ui/config/useGitConfiguration"
 
@@ -75,10 +73,6 @@ function fixture(
       config: structuredClone(DEFAULT_ISSUE_CONFIG),
       error: null,
     }),
-    spyOn(diffs, "loadGitDiffsConfig").mockReturnValue({
-      config: structuredClone(DEFAULT_GIT_DIFFS_CONFIG),
-      error: null,
-    }),
     spyOn(local, "loadLocalGitTarget").mockResolvedValue(target),
     spyOn(auth, "detectGhCapabilities").mockImplementation((options) => {
       const read = {
@@ -118,7 +112,7 @@ function fixture(
     versions,
     catalogs,
     projects,
-    targetReader: spies[4],
+    targetReader: spies[3],
     get current() {
       if (!current) throw new Error("Missing hook")
       return current

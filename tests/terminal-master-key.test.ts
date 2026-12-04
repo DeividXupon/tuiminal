@@ -14,10 +14,10 @@ import { configurationSettingPatch } from "../apps/cli/src/model/configuration-o
 import { getUiSettings } from "../packages/core/src/settings/theme"
 
 test("Master Key belongs to contextual Terminal settings without a layout switch", () => {
-  expect(configurationSectionsForContext("terminal")[0]).toBe("terminal")
-  expect(configurationSectionsForContext("terminal").slice(0, 3)).toEqual([
+  expect(configurationSectionsForContext("terminal").slice(0, 4)).toEqual([
     "terminal",
     "terminalSounds",
+    "terminalTts",
     "remoteConnection",
   ])
   expect(configurationSectionsForContext("terminal")).not.toContain("layout")

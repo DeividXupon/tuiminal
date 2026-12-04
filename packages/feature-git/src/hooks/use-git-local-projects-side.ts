@@ -2,13 +2,11 @@ import { resolve } from "node:path"
 import { translateUi } from "@xupon/tuiminal-core/i18n/index"
 import type { ActionPaletteSideSection } from "@xupon/tuiminal-core/ui/action-palette"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { resolveGitProjectContext } from "../services/git"
 import {
   discoverLocalGitProjects,
   type LocalGitProject,
   loadLocalGitTarget,
 } from "../services/local-target"
-import { updateGitDiffsTarget } from "../storage/local/config"
 
 export type GitLocalProjectCallbacks = {
   /** Runs once the palette has closed, so the change never races its focus restore. */
@@ -31,8 +29,7 @@ async function selectLocalProject(root: string) {
   if (!target.isRepository) {
     throw new Error(translateUi("O projeto selecionado não é um repositório Git."))
   }
-  const launch = await resolveGitProjectContext()
-  updateGitDiffsTarget({ scope: launch.root, repositoryRoot: target.root })
+  return target.root
 }
 
 /**
@@ -50,7 +47,7 @@ export function useGitLocalProjectsSide({
   open: boolean
   currentRoot: string | null | undefined
   blockedReason: string | null
-  onProjectChanged?: (() => void) | undefined
+  onProjectChanged?: ((root: string) => void) | undefined
   callbacks: GitLocalProjectCallbacks
 }): ActionPaletteSideSection | undefined {
   const [projects, setProjects] = useState<readonly LocalGitProject[]>([])
@@ -96,9 +93,9 @@ export function useGitLocalProjectsSide({
     if (selecting.current) return
     selecting.current = true
     try {
-      await selectLocalProject(root)
-      callbacks.setMessage(translateUi("Projeto local dos Diffs salvo."))
-      onProjectChanged()
+      const targetRoot = await selectLocalProject(root)
+      callbacks.setMessage(translateUi("Projeto local dos Diffs alterado."))
+      onProjectChanged(targetRoot)
     } catch (cause) {
       callbacks.setError(
         cause instanceof Error && cause.message

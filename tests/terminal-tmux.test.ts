@@ -1,4 +1,5 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test"
+import { randomUUID } from "node:crypto"
 import * as terminal from "../packages/feature-terminal/src/services/terminal"
 import * as commands from "../packages/feature-terminal/src/services/tmux-command"
 import { startTmuxTerminal } from "../packages/feature-terminal/src/services/tmux-terminal"
@@ -155,6 +156,55 @@ test("owned command exit uses the pane exit code instead of the client exit code
   expect(await exited.promise).toEqual({ code: 7, signal: null, stopped: false })
   expect(received.join("")).toContain("final command output")
 })
+
+test.skipIf(process.platform === "win32" || !Bun.which("tmux"))(
+  "typing exit closes the mirror while tmux retains the dead source pane",
+  async () => {
+    const prefix = ["-L", `tuiminal-mirror-exit-${randomUUID()}`, "-f", "/dev/null"]
+    try {
+      const output = await commands.runTmux([
+        ...prefix,
+        "new-session",
+        "-d",
+        "-c",
+        "/tmp",
+        "-P",
+        "-F",
+        "#{socket_path}\t#{session_id}\t#{pane_id}",
+        "/bin/sh",
+        "-i",
+      ])
+      const [socket, sessionId, paneId] = output.trim().split("\t")
+      if (!socket || !sessionId || !paneId) throw new Error("Missing fixture pane IDs")
+      await commands.runTmux([...prefix, "set-option", "-w", "remain-on-exit", "on"])
+      const exited = Promise.withResolvers<terminal.TermAgentsExit>()
+      const handle = await startTmuxTerminal(
+        [],
+        { onData: () => {}, onExit: exited.resolve },
+        {
+          socket,
+          sessionId,
+          paneId,
+          name: "fixture",
+        },
+      )
+      handles.push(handle)
+      handle.write("exit\r")
+      expect(await exited.promise).toEqual({
+        code: 0,
+        signal: null,
+        stopped: false,
+        tmuxPaneClosed: true,
+      })
+      expect(
+        await commands.runTmux([...prefix, "list-panes", "-F", "#{pane_id}:#{pane_dead}"]),
+      ).toBe(`${paneId}:1\n`)
+    } finally {
+      await commands.runTmux([...prefix, "kill-server"]).catch(() => {})
+    }
+  },
+  15_000,
+)
 
 test("uncertain creation cleans only its own generated window and never attaches", async () => {
   const { calls } = fixture()

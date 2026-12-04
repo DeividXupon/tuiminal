@@ -58,6 +58,7 @@ type TerminalPanesProps = {
   toolActive: boolean
   appearanceKey: string
   paletteSequence: string
+  terminalBackground: string
   contexts: ReadonlyMap<string, TerminalRepositoryContext>
   syncStatuses: ReadonlyMap<string, RemoteProjectSyncStatus>
   masterKey: string
@@ -170,6 +171,7 @@ function TerminalPaneItem({
       visible={visible}
       appearanceKey={panes.appearanceKey}
       paletteSequence={panes.paletteSequence}
+      terminalBackground={panes.terminalBackground}
       context={panes.contexts.get(session.id)}
       syncStatus={panes.syncStatuses.get(session.id)}
       masterKey={panes.masterKey}

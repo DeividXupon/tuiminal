@@ -23,6 +23,7 @@ export type ConfigurationModalProps = {
   onSectionChange: (section: ConfigurationSection) => void
   onSectionFocus: (section: ConfigurationSection) => void
   onNavigationFocus: () => void
+  onTerminalTtsChange?: ((tts: UiSettings["terminalTts"]) => void) | undefined
   onTerminalAgentSoundsChange?: ((sounds: UiSettings["terminalAgentSounds"]) => void) | undefined
   onTerminalAgentCommandsChange?: ((commands: string[]) => void) | undefined
   onTerminalRemoteProfilesList?:
@@ -65,6 +66,7 @@ export type ConfigurationModalProps = {
 export const CONFIGURATION_SECTION_LABELS: Record<ConfigurationSection, string> = {
   terminal: "Terminal",
   terminalSounds: "SONS DOS AGENTES",
+  terminalTts: "VOZ (TTS)",
   remoteConnection: "CONEXÃO REMOTA",
   gitDiffs: "DIFFS",
   gitPullRequests: "PULL REQUESTS",

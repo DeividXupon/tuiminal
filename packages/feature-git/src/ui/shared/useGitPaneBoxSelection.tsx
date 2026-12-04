@@ -54,10 +54,12 @@ function paneRects(
 export function useGitPaneBoxSelection({
   active,
   paletteOpen,
+  shortcutContext,
   boxes,
 }: {
   active: boolean
   paletteOpen: boolean
+  shortcutContext: string
   boxes?: GitPaneBoxes | undefined
 }) {
   const renderer = useRenderer()
@@ -99,18 +101,23 @@ export function useGitPaneBoxSelection({
     } else if (key.name === "escape" || (plainKey(key) && key.name === "m")) close()
   }
 
-  useKeyboard((key) => {
-    if (!active || !boxes || paletteOpen || key.defaultPrevented) return
-    if (selected) {
-      handleSelectionKey(key, selected)
-      return
-    }
-    if (!plainKey(key) || key.name !== "m") return
-    if (ownsKeyboardFocus(gitKeyboardScope, focusedRenderableId(renderer.currentFocusedRenderable)))
-      return
-    consume(key)
-    openSelection()
-  })
+  useKeyboard(
+    (key) => {
+      if (!active || !boxes || paletteOpen || key.defaultPrevented) return
+      if (selected) {
+        handleSelectionKey(key, selected)
+        return
+      }
+      if (!plainKey(key) || key.name !== "m") return
+      if (
+        ownsKeyboardFocus(gitKeyboardScope, focusedRenderableId(renderer.currentFocusedRenderable))
+      )
+        return
+      consume(key)
+      openSelection()
+    },
+    { context: selected ? "pane-selection" : shortcutContext },
+  )
 
   const overlay = (box: GitPaneBox) =>
     open ? (

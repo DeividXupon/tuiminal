@@ -1,4 +1,6 @@
-import { COLORS, LAYOUT, panelBorder } from "@xupon/tuiminal-core/settings/theme"
+import { COLORS } from "@xupon/tuiminal-core/settings/theme"
+import type { ScrollBoxRenderable } from "@opentui/core"
+import { useEffect, useRef } from "react"
 import { InlineButton } from "@xupon/tuiminal-core/ui/InlineButton"
 import type { RunnerProjectSummary } from "../model/status"
 import { EMPTY_RUNNER_SUMMARY, runnerProjectStatus } from "../model/status"
@@ -22,46 +24,51 @@ export type RunnerHeaderProps = {
   summaryParts: RunnerColorPart[]
 }
 export function RunnerHeader({
-  projectTabAreaWidth,
   openedProjects,
   projectRoot,
   projectSummaries,
   projectTabWidth,
   switchProject,
   closeProject,
-  newProjectWidth,
   newProjectLabel,
   openProjectPicker,
   summaryParts,
 }: RunnerHeaderProps) {
+  const tabsRef = useRef<ScrollBoxRenderable | null>(null)
+  const selectedIndex = openedProjects.findIndex((project) => project.path === projectRoot)
+  useEffect(() => {
+    const tabs = tabsRef.current
+    if (!tabs) return
+    const left = selectedIndex * projectTabWidth
+    if (left < tabs.scrollLeft) tabs.scrollTo({ x: left, y: 0 })
+    else if (left + projectTabWidth > tabs.scrollLeft + tabs.viewport.width)
+      tabs.scrollTo({ x: left + projectTabWidth - tabs.viewport.width, y: 0 })
+  }, [selectedIndex, projectTabWidth])
   return (
     <box
-      key={LAYOUT.compact ? "runner-header-compact" : "runner-header-framed"}
       id="runner-header"
       style={{
-        height: 3,
+        height: 2,
         flexShrink: 0,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        ...panelBorder(),
+        flexDirection: "column",
         backgroundColor: COLORS.panel,
         paddingLeft: 1,
         paddingRight: 1,
         marginBottom: 0,
       }}
     >
-      <box
+      <scrollbox
+        ref={tabsRef}
         id="runner-project-tabs"
+        scrollX
+        scrollY={false}
+        scrollbarOptions={{ visible: false }}
+        contentOptions={{ flexDirection: "row" }}
         style={{
-          maxWidth: projectTabAreaWidth + 11,
+          height: 1,
           flexShrink: 1,
-          flexDirection: "row",
-          alignItems: "center",
-          overflow: "hidden",
         }}
       >
-        <text content="▶ RUNNER / " style={{ fg: COLORS.runner }} />
         {openedProjects.map((project, index) => {
           const shortcut = RUNNER_PROJECT_TAB_SHORTCUTS[index]
           if (!shortcut) return null
@@ -82,23 +89,23 @@ export function RunnerHeader({
             />
           )
         })}
-      </box>
-      <box style={{ flexGrow: 1, minWidth: newProjectWidth, alignItems: "center" }}>
+      </scrollbox>
+      <box style={{ height: 1, flexDirection: "row", justifyContent: "space-between" }}>
         <InlineButton
           id="runner-project-new"
           label={newProjectLabel}
           accent={COLORS.runner}
           onPress={() => void openProjectPicker()}
         />
+        <text
+          id="runner-project-summary"
+          content={runnerColoredText(summaryParts)}
+          style={{
+            fg: COLORS.muted,
+            flexShrink: 0,
+          }}
+        />
       </box>
-      <text
-        id="runner-project-summary"
-        content={runnerColoredText(summaryParts)}
-        style={{
-          fg: COLORS.muted,
-          flexShrink: 0,
-        }}
-      />
     </box>
   )
 }

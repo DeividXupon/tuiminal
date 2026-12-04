@@ -1,6 +1,9 @@
 import type { ScrollBoxRenderable, SelectRenderable } from "@opentui/core"
 import { useRenderer } from "@opentui/react"
-import { useConfiguredKeyboard as useKeyboard } from "@xupon/tuiminal-core/keyboard/react"
+import {
+  useConfiguredKeyboard as useKeyboard,
+  withShortcutContext,
+} from "@xupon/tuiminal-core/keyboard/react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { COLORS, panelBorder } from "@xupon/tuiminal-core/settings/theme"
 import { translateUi } from "@xupon/tuiminal-core/i18n/index"
@@ -182,7 +185,7 @@ function ComparisonBody({
   )
 }
 
-export function GitComparisonResult({
+function GitComparisonResultView({
   active,
   comparison,
   loading,
@@ -257,6 +260,7 @@ export function GitComparisonResult({
 
   return (
     <box
+      id="git-comparison-result"
       style={{
         ...panelBorder(),
         position: "relative",
@@ -303,3 +307,10 @@ export function GitComparisonResult({
     </box>
   )
 }
+
+export const GitComparisonResult = withShortcutContext(
+  "git",
+  "compare",
+  GitComparisonResultView,
+  "git-comparison-result",
+)

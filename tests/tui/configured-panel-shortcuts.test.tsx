@@ -15,7 +15,8 @@ let tui: TestRendererSetup | undefined
 afterEach(() => {
   act(() => tui?.renderer.destroy())
   tui = undefined
-  for (const tool of ["runner", "git"] as const) setToolShortcuts(tool, getDefaultShortcuts(tool))
+  for (const tool of ["global", "runner", "git"] as const)
+    setToolShortcuts(tool, getDefaultShortcuts(tool))
 })
 
 async function settle() {
@@ -26,10 +27,11 @@ async function settle() {
 }
 
 test("Runner save dialog remaps PTY and save controls while its name input owns focus", async () => {
+  setToolShortcuts("global", validateShortcuts("global", { common: { save: "F9" } }))
   setToolShortcuts(
     "runner",
     validateShortcuts("runner", {
-      "save-command-modal": { "Ctrl+p": "F8", "Ctrl+s": "F9" },
+      "save-command-modal": { "Ctrl+p": "F8" },
     }),
   )
   const saved: Array<{ label: string; command: string; interactive: boolean }> = []
@@ -63,12 +65,7 @@ test("Runner save dialog remaps PTY and save controls while its name input owns 
 test.each([false, true])(
   "Git section editor honors configured save both standalone and embedded (%s)",
   async (embedded) => {
-    setToolShortcuts(
-      "git",
-      validateShortcuts("git", {
-        "configuration-section-editor": { "Ctrl+s": "F8" },
-      }),
-    )
+    setToolShortcuts("global", validateShortcuts("global", { common: { save: "F8" } }))
     const saved: string[] = []
     tui = await testRender(
       <SectionEditorModal

@@ -9,6 +9,7 @@ export type ConfigurationSection =
   | "gitBrowser"
   | "terminal"
   | "terminalSounds"
+  | "terminalTts"
   | "remoteConnection"
   | "colorMode"
   | "palette"
@@ -83,6 +84,7 @@ export function configurationSectionsForContext(context: ConfigurationContext) {
     return [
       "terminal",
       "terminalSounds",
+      "terminalTts",
       "remoteConnection",
       ...GLOBAL_CONFIGURATION_SECTIONS.filter((section) => section !== "layout"),
     ] as ConfigurationSection[]

@@ -14,7 +14,7 @@ import type { RemoteCodexCompatibilityReport } from "../model/remote-codex"
 import type { TermAgentsCommand, RemoteCodexTarget } from "../model/sessions"
 import type { TmuxPaneTarget } from "../model/tmux"
 import { remoteInteractiveSshCommand } from "./remote-codex-connection"
-import { registerTerminalResource } from "./terminal-resources"
+import { registerTerminalSessionResource } from "./terminal-resources"
 import { readProcessWorkingDirectory } from "./terminal-working-directory"
 
 export type { TermAgentsCommand, TermAgentsKind } from "../model/sessions"
@@ -24,6 +24,7 @@ export type TermAgentsExit = {
   code: number | null
   signal: string | null
   stopped: boolean
+  tmuxPaneClosed?: true
 }
 
 export type TermAgentsProcessHandle = {
@@ -333,7 +334,7 @@ export function startTermAgentsProcess(
     },
   }
 
-  const release = registerTerminalResource(handle)
+  const release = registerTerminalSessionResource(handle)
   void subprocess.exited.then(async (code) => {
     exited = true
     if (forceStopTimer) clearTimeout(forceStopTimer)

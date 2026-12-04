@@ -1,5 +1,13 @@
 export const HTTP_POSTMAN_MESSAGES = [
   [
+    "Chave ausente. Execute tuiminal postman login no terminal e informe sua API key.",
+    "Postman key missing. Run tuiminal postman login in your terminal and enter your API key.",
+    "Falta la clave Postman. Ejecuta tuiminal postman login en la terminal e introduce tu API key.",
+    "Postman キー未設定。ターミナルで tuiminal postman login を実行し、API キーを入力してください。",
+    "未配置 Postman 密钥。在终端运行 tuiminal postman login 并输入 API 密钥。",
+    "Postman 키가 없습니다. 터미널에서 tuiminal postman login을 실행하고 API 키를 입력하세요.",
+  ],
+  [
     "Chamadas: {count}",
     "Calls: {count}",
     "Llamadas: {count}",

@@ -13,6 +13,7 @@ import {
   inspectUpstreamFrame,
 } from "./codex-relay-observer"
 import { preflightLocalCodex } from "./local-codex-compatibility"
+import { startLocalCodexServer } from "./local-codex-server"
 import { createRemoteCodexAppServerLaunch, remoteCodexTuiCommand } from "./remote-codex-connection"
 import { preflightRemoteCodex } from "./remote-codex-handshake"
 import { startTermAgentsProcess, type TermAgentsProcessHandle } from "./terminal"
@@ -74,6 +75,7 @@ export function startCodexAppServerRelay(url: string, events: CodexAppServerEven
         relay.upstream = upstream
         upstream.addEventListener("open", () => {
           relay.sendUpstream = (value) => upstream.send(value)
+          events.onConnectionState?.(true)
           for (const message of relay.pending) relay.sendUpstream(message)
           relay.pending.length = 0
         })
@@ -84,7 +86,10 @@ export function startCodexAppServerRelay(url: string, events: CodexAppServerEven
         })
         upstream.addEventListener("close", () => {
           relay.sendUpstream = null
-          if (!relay.closing) events.onError("Codex app-server desconectou.")
+          if (!relay.closing) {
+            events.onConnectionState?.(false)
+            events.onError("Codex app-server desconectou.")
+          }
           client.close()
         })
       },
@@ -164,6 +169,7 @@ export async function startCodexProxyRelay(
   const relay = createCodexRelay({ id: remoteProfileId, name: remoteProfileName })
   const disconnected = (message: string) => {
     if (relay.closing) return
+    events.onConnectionState?.(false)
     events.onError(message)
     downstream.close?.(1011, "Remote Codex app-server disconnected")
   }
@@ -178,6 +184,7 @@ export async function startCodexProxyRelay(
       disconnected("Codex app-server remoto desconectou.")
     },
   })
+  events.onConnectionState?.(true)
   relay.sendUpstream = (value) => void transport.send(value)
   const server = Bun.serve<CodexRelay>({
     hostname: "127.0.0.1",
@@ -274,6 +281,8 @@ async function startRemoteCodexAppServerTerminal(
     )
     const ownedTerminal = startTermAgentsProcess(command, {
       ...terminalOptions,
+      // Detaching a disposable client must not cancel a turn in the persistent daemon.
+      interruptOnStop: false,
       onExit(result) {
         void stopServer()
           .catch((error: unknown) => events.onError(String(error)))
@@ -315,12 +324,7 @@ export async function startCodexAppServerTerminal(
   signal.throwIfAborted()
   const url = `ws://127.0.0.1:${port}`
   const codexExecutable = resolveCodexExecutable()
-  const server = Bun.spawn([codexExecutable, "app-server", "--listen", url], {
-    ...(options.cwd ? { cwd: options.cwd } : {}),
-    stdin: "ignore",
-    stdout: "ignore",
-    stderr: "ignore",
-  })
+  const server = startLocalCodexServer(url, options.cwd)
   let stopping: Promise<void> | null = null
   let relay: ReturnType<typeof startCodexAppServerRelay> | null = null
   const stopServer = () => {
@@ -328,10 +332,11 @@ export async function startCodexAppServerTerminal(
     stopping = (async () => {
       relay?.stop()
       try {
-        server.kill()
-        await server.exited
-      } finally {
+        await server.stop()
         unregister()
+      } catch (error) {
+        stopping = null
+        throw error
       }
     })()
     return stopping

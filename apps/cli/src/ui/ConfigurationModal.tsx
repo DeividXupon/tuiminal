@@ -32,6 +32,21 @@ function configurationDetailLayout(section: ConfigurationSection) {
     : { flexShrink: 0 }
 }
 
+function configurationFooterHint(
+  section: ConfigurationSection,
+  navigationActive: boolean,
+  width: number,
+) {
+  const minimal = width < 52
+  if (navigationActive) return minimal ? "[J/K] · [Enter]" : "[J/K/↑/↓] foco · [Enter/L] detalhes"
+  if (section === "terminalTts")
+    return width < 68
+      ? "[↑/↓/Tab] · [PgUp/PgDn] · [Enter] · [Esc]"
+      : "[↑/↓/Tab] navegar · [PgUp/PgDn] rolar · [Enter] · [Esc]"
+  if (isGitConfigurationSection(section)) return ""
+  return minimal ? "[J/K] · [H/L]" : "[J/K/↑/↓] categoria · [H/L/←/→] opção"
+}
+
 export function ConfigurationModal({
   open,
   settings,
@@ -44,6 +59,7 @@ export function ConfigurationModal({
   onSectionFocus,
   onNavigationFocus,
   onTerminalAgentSoundsChange,
+  onTerminalTtsChange,
   onTerminalAgentCommandsChange,
   onTerminalRemoteProfilesList,
   onTerminalRemoteProfileActivate,
@@ -82,8 +98,9 @@ export function ConfigurationModal({
   const width = Math.max(1, Math.min(96, terminal.width - 2))
   const height = Math.max(1, Math.min(26, terminal.height))
   const narrow = width < 68
-  const minimal = width < 52
-  const detailWidth = Math.max(12, narrow ? width - 5 : width - 38)
+  const scrollbarWidth = section === "terminalTts" ? 1 : 0
+  const detailWidth = Math.max(12, width - (narrow ? 5 : 38) - scrollbarWidth)
+  const navigatingTts = section === "terminalTts" && !navigationActive
   const currentIndex = Math.max(0, sections.indexOf(focusedSection))
   const previous = sections[(currentIndex - 1 + sections.length) % sections.length]
   const next = sections[(currentIndex + 1) % sections.length]
@@ -136,7 +153,7 @@ export function ConfigurationModal({
         >
           <InlineButton
             id="configuration-category-previous"
-            label="[K] ↑"
+            label={navigatingTts ? "↑" : "[K] ↑"}
             accent={COLORS.focus}
             onPress={() => {
               if (previous) onSectionFocus(previous)
@@ -154,7 +171,7 @@ export function ConfigurationModal({
           />
           <InlineButton
             id="configuration-category-next"
-            label="[J] ↓"
+            label={navigatingTts ? "↓" : "[J] ↓"}
             accent={COLORS.focus}
             onPress={() => {
               if (next) onSectionFocus(next)
@@ -203,6 +220,7 @@ export function ConfigurationModal({
               onNavigationFocus={onNavigationFocus}
               queryHistoryCount={queryHistoryCount}
               tutorialLabel={tutorialLabel}
+              onTerminalTtsChange={onTerminalTtsChange}
               onTerminalAgentSoundsChange={onTerminalAgentSoundsChange}
               onTerminalAgentCommandsChange={onTerminalAgentCommandsChange}
               onTerminalRemoteProfilesList={onTerminalRemoteProfilesList}
@@ -240,7 +258,10 @@ export function ConfigurationModal({
               paddingLeft: narrow ? 0 : 2,
             }}
             verticalScrollbarOptions={{
-              trackOptions: { backgroundColor: COLORS.panel, foregroundColor: COLORS.border },
+              trackOptions: {
+                backgroundColor: COLORS.panel,
+                foregroundColor: section === "terminalTts" ? COLORS.focus : COLORS.border,
+              },
             }}
           >
             <box
@@ -260,6 +281,7 @@ export function ConfigurationModal({
                 onNavigationFocus={onNavigationFocus}
                 queryHistoryCount={queryHistoryCount}
                 tutorialLabel={tutorialLabel}
+                onTerminalTtsChange={onTerminalTtsChange}
                 onTerminalAgentSoundsChange={onTerminalAgentSoundsChange}
                 onTerminalAgentCommandsChange={onTerminalAgentCommandsChange}
                 onTerminalRemoteProfilesList={onTerminalRemoteProfilesList}
@@ -294,22 +316,10 @@ export function ConfigurationModal({
         }}
       >
         <ShortcutText
-          content={translateUi(
-            navigationActive
-              ? minimal
-                ? "[J/K] · [Enter]"
-                : "[J/K/↑/↓] foco · [Enter/L] detalhes"
-              : isGitConfigurationSection(section)
-                ? ""
-                : minimal
-                  ? "[J/K] · [H/L]"
-                  : narrow
-                    ? "[J/K/↑/↓] categoria · [H/L/←/→] opção"
-                    : "[J/K/↑/↓] categoria · [H/L/←/→] opção",
-          )}
+          content={translateUi(configurationFooterHint(section, navigationActive, width))}
           style={{ fg: COLORS.muted }}
         />
-        {isGitConfigurationSection(section) ? null : (
+        {isGitConfigurationSection(section) || section === "terminalTts" ? null : (
           <InlineButton
             label={narrow ? "[R]" : "[R] Padrão"}
             accent={COLORS.focus}

@@ -29,7 +29,7 @@ export type RunnerWorkspaceProps = {
 }
 
 export type RunnerViewMode = "single" | "multi"
-export type RunnerListMode = "commands" | "active"
+export type RunnerListMode = "commands" | "active" | "flows"
 export type ProjectPickerMode = "closed" | "projects" | "directories"
 
 export function runnerLogFilterLabel({

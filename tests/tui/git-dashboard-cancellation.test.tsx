@@ -5,6 +5,7 @@ import { testRender } from "@opentui/react/test-utils"
 import { act } from "react"
 import { NotificationProvider } from "../../packages/core/src/notifications/index"
 import { DEMO_ISSUES } from "../../packages/feature-git/src/model/issue/fixtures"
+import { DEFAULT_REMOTE_PREVIEW } from "../../packages/feature-git/src/model/remote-config"
 import { GitHubTransportError } from "../../packages/feature-git/src/services/github/transport"
 import {
   IssueSession,
@@ -46,6 +47,7 @@ test("an Issue refresh suppresses a superseded page cancellation but reports rea
     fromCache: false,
     cachedAt: Date.now(),
     refreshSeconds: 300,
+    preview: DEFAULT_REMOTE_PREVIEW,
     scope: { mode: "repositories", sourceCount: 1, partial: false },
     root: process.env.TUIMINAL_WORKDIR ?? "",
   }

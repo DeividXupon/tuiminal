@@ -5,10 +5,12 @@ import { translateUi } from "../i18n/index"
 import { COLORS, LAYOUT } from "../settings/theme"
 import { ShortcutText } from "./ShortcutText"
 import type { ShortcutAnimation } from "./shortcut-content"
+import type { ShortcutRef } from "../keyboard/bindings"
 
 export type InlineButtonProps = {
   id?: string
   label: string
+  shortcutRef?: ShortcutRef | undefined
   onPress: () => void
   accent?: string
   active?: boolean
@@ -18,6 +20,7 @@ export type InlineButtonProps = {
   /** Resting background; active, focused and pressed states keep their own highlight. */
   backgroundColor?: string | undefined
   highlightShortcuts?: boolean
+  shortcutMapping?: boolean
   shortcutsMuted?: boolean | undefined
   shortcutColor?: string | undefined
   /** Explicit semantic exception, such as red tab-close shortcuts. */
@@ -62,6 +65,7 @@ function buttonColors({
 export function InlineButton({
   id,
   label,
+  shortcutRef,
   onPress,
   accent = COLORS.text,
   active = false,
@@ -70,6 +74,7 @@ export function InlineButton({
   compact = LAYOUT.compact,
   backgroundColor,
   highlightShortcuts = true,
+  shortcutMapping = true,
   shortcutsMuted = false,
   shortcutColor,
   shortcutBaseColor,
@@ -88,6 +93,8 @@ export function InlineButton({
     >
       {(state) => (
         <ShortcutText
+          shortcutMapping={shortcutMapping}
+          shortcutRef={shortcutRef}
           content={` ${translateUi(label)} `}
           highlight={highlightShortcuts}
           shortcutsMuted={shortcutsMuted}

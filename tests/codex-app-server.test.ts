@@ -22,10 +22,10 @@ import { resumeListFrame } from "../packages/feature-terminal/src/services/codex
 
 type MockSocket = { send: (data: string) => unknown }
 
-test("resume lists CLI, VS Code, and integrated app-server threads", () => {
+test("resume lists CLI, VS Code, and integrated app-server threads across model providers", () => {
   expect(JSON.parse(resumeListFrame("resume-list"))).toMatchObject({
     method: "thread/list",
-    params: { sourceKinds: ["cli", "vscode", "appServer"] },
+    params: { sourceKinds: ["cli", "vscode", "appServer"], modelProviders: [] },
   })
 })
 
@@ -724,6 +724,7 @@ test("Codex TUI frames and approvals pass through while public activity is obser
         limit: 12,
         sortKey: "recency_at",
         sortDirection: "desc",
+        modelProviders: [],
         sourceKinds: ["cli", "vscode", "appServer"],
       },
     })

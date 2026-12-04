@@ -32,98 +32,42 @@ type FooterOptions = {
   copySelectedLogs: () => void
   exportSelectedLogs: () => void
   clearSelectedLogs: () => void
+  viewMode?: "single" | "multi"
+  zoomed?: boolean
+  toggleZoom?: () => void
 }
 
 export function runnerFooterActions(options: FooterOptions) {
   const {
     selectedCommandState,
     hasCommand,
-    savedCommand,
-    hasProfiles,
     hasExecution,
-    hasLogs,
     historyExpanded,
-    shortRunner,
     paletteOpen,
     filterActive,
-    streamActive,
-    showTimestamps,
     focusLogPane,
     focusCommandPane,
     toggleCommand,
-    chooseBox,
     toggleViewMode,
     toggleHistoryPane,
-    cycleEnvironmentProfile,
-    deleteSelectedSavedCommand,
-    openConfiguration,
     openPalette,
     openFilter,
     submitFilter,
     closeFilter,
-    cycleLogStream,
-    toggleTimestamps,
-    copySelectedLogs,
-    exportSelectedLogs,
-    clearSelectedLogs,
   } = options
   const selectedCommandActive =
     selectedCommandState === "running" || selectedCommandState === "stopping"
-  const output: RunnerCommandFooterAction[] = [
+  const common: RunnerCommandFooterAction[] = [
     {
-      id: "runner-footer-copy",
-      label: "[Y] Copiar log",
-      disabled: !hasLogs,
-      onPress: copySelectedLogs,
+      id: "runner-footer-multi",
+      label: options.viewMode === "multi" ? "[Shift+M] Único" : "[Shift+M] Multi",
+      onPress: toggleViewMode,
     },
     {
-      id: "runner-footer-export",
-      label: "[Ctrl+X] Exportar log",
-      disabled: !hasLogs,
-      onPress: exportSelectedLogs,
+      id: "runner-footer-zoom",
+      label: options.zoomed ? "[Z] Restaurar" : "[Z] Ampliar",
+      onPress: () => options.toggleZoom?.(),
     },
-    {
-      id: "runner-footer-clear",
-      label: "[C] Limpar",
-      disabled: !hasExecution,
-      onPress: clearSelectedLogs,
-    },
-  ]
-  const commands: RunnerCommandFooterAction[] = [
-    { id: "runner-footer-log", label: "[L/→] Log", onPress: focusLogPane },
-    {
-      id: "runner-footer-open",
-      label: selectedCommandActive ? "[↵/Spc] Parar" : "[↵/Spc] Rodar",
-      accent: selectedCommandActive ? COLORS.danger : COLORS.runner,
-      disabled: !hasCommand || selectedCommandState === "stopping",
-      onPress: toggleCommand,
-    },
-    { id: "runner-footer-box", label: "[M] Escolher box", onPress: chooseBox },
-    { id: "runner-footer-multi", label: "[Shift+M] Multi", onPress: toggleViewMode },
-    {
-      id: "runner-footer-history",
-      label: historyExpanded ? "[S] Recolher" : "[S] Histórico",
-      disabled: shortRunner,
-      onPress: toggleHistoryPane,
-    },
-    {
-      id: "runner-footer-environment",
-      label: "[E] Ambiente",
-      disabled: !hasProfiles,
-      onPress: cycleEnvironmentProfile,
-    },
-    {
-      id: "runner-footer-remove",
-      label: "[Del] Remover salvo",
-      disabled: !savedCommand,
-      onPress: deleteSelectedSavedCommand,
-    },
-    {
-      id: "runner-configuration",
-      label: "[Ctrl+Y] Config",
-      onPress: openConfiguration,
-    },
-    ...output,
     {
       id: "runner-action-palette-open",
       label: "[?] Ações",
@@ -131,9 +75,19 @@ export function runnerFooterActions(options: FooterOptions) {
       onPress: openPalette,
     },
   ]
+  const commands: RunnerCommandFooterAction[] = [
+    {
+      id: "runner-footer-open",
+      label: selectedCommandActive ? "[Enter] Parar" : "[Enter] Rodar",
+      accent: selectedCommandActive ? COLORS.danger : COLORS.runner,
+      disabled: !hasCommand || selectedCommandState === "stopping",
+      onPress: toggleCommand,
+    },
+    { id: "runner-footer-log", label: "[L/→] Log", onPress: focusLogPane },
+    ...common,
+  ]
   const log: RunnerCommandFooterAction[] = [
     { id: "runner-footer-list", label: "[H/←] Lista", onPress: focusCommandPane },
-    { id: "runner-footer-scroll", label: "[J/K] Rolar" },
     {
       id: "runner-footer-filter",
       label: "[F] Filtro",
@@ -142,35 +96,11 @@ export function runnerFooterActions(options: FooterOptions) {
       onPress: openFilter,
     },
     {
-      id: "runner-footer-stream",
-      label: "[V] Stream",
-      active: streamActive,
-      onPress: cycleLogStream,
+      id: "runner-footer-history",
+      label: historyExpanded ? "[S] Recolher" : "[S] Histórico",
+      onPress: toggleHistoryPane,
     },
-    {
-      id: "runner-footer-timestamps",
-      label: "[T] Horários",
-      active: showTimestamps,
-      onPress: toggleTimestamps,
-    },
-    ...output,
-    { id: "runner-footer-box", label: "[M] Escolher box", onPress: chooseBox },
-    { id: "runner-footer-multi", label: "[Shift+M] Multi", onPress: toggleViewMode },
-    ...(shortRunner
-      ? []
-      : [
-          {
-            id: "runner-footer-history",
-            label: historyExpanded ? "[S] Recolher" : "[S] Histórico",
-            onPress: toggleHistoryPane,
-          },
-        ]),
-    {
-      id: "runner-action-palette-open",
-      label: "[?] Ações",
-      active: paletteOpen,
-      onPress: openPalette,
-    },
+    ...common,
   ]
   // While the filter input owns typing, letters are text, not log shortcuts.
   const filter: RunnerCommandFooterAction[] = [

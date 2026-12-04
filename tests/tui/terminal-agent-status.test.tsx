@@ -1,9 +1,10 @@
 import "./setup"
 import { afterEach, expect, spyOn, test } from "bun:test"
 import type { TestRendererSetup } from "@opentui/core/testing"
-import type { EmbeddedTerminalRenderable } from "@opentui/core"
+import { type EmbeddedTerminalRenderable, RGBA } from "@opentui/core"
 import { testRender } from "@opentui/react/test-utils"
 import { act, useState } from "react"
+import { displayWidth } from "../../packages/core/src/i18n/index"
 import { TermAgents } from "../../packages/feature-terminal/src/TerminalWorkspace"
 import { getUiSettings, updateUiSettings } from "../../packages/core/src/settings/theme"
 import { NotificationProvider } from "../../packages/core/src/notifications/index"
@@ -123,6 +124,15 @@ test.each(["native", "tmux"])("%s Codex names hide MainThread", async (backend) 
     tui!.renderer.root.findDescendantById(`terminal-agent-context-${sessionId}`),
   ).toBeUndefined()
   expect(tui!.captureCharFrame()).not.toContain("MainThread")
+  const metadata = tui!.renderer.root.findDescendantById(`terminal-context-${sessionId}`)
+  if (!metadata) throw new Error("Missing terminal metadata")
+  let column = 0
+  const gap = tui?.captureSpans().lines[metadata.screenY]?.spans.find((span) => {
+    const start = column
+    column += displayWidth(span.text)
+    return start >= metadata.screenX && !span.text.trim() && span.text.length > 4
+  })
+  expect(gap?.bg.toInts()).toEqual(RGBA.fromHex("#F3C300").toInts())
   expect(tui!.renderer.currentFocusedRenderable).toBe(terminal)
   expect(starts).toHaveLength(1)
 })

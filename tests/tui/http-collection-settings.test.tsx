@@ -1,5 +1,5 @@
 import "./setup"
-import { afterEach, expect, test } from "bun:test"
+import { afterEach, beforeEach, expect, test } from "bun:test"
 import { act } from "react"
 import { InputRenderable, TextareaRenderable } from "@opentui/core"
 import { testRender } from "@opentui/react/test-utils"
@@ -10,15 +10,26 @@ import {
   removePostmanAccount,
 } from "../../packages/feature-http/src/postman/account"
 import { collectionSettingsFixture } from "../fixtures/postman-collection-settings"
+import {
+  getDefaultShortcuts,
+  setToolShortcuts,
+  validateShortcuts,
+} from "../../packages/core/src/keyboard/bindings"
 
 let tui: Awaited<ReturnType<typeof testRender>> | undefined
 const originalFetch = globalThis.fetch
 let fake = collectionSettingsFixture()
+beforeEach(() => {
+  setToolShortcuts("global", getDefaultShortcuts("global"))
+  setToolShortcuts("http", getDefaultShortcuts("http"))
+})
 afterEach(async () => {
   act(() => tui?.renderer.destroy())
   tui = undefined
   globalThis.fetch = originalFetch
   await removePostmanAccount()
+  setToolShortcuts("global", getDefaultShortcuts("global"))
+  setToolShortcuts("http", getDefaultShortcuts("http"))
 })
 function node(id: string) {
   return (
@@ -198,4 +209,52 @@ test("settings support keyboard tabs and variable cells in a narrow viewport", a
   await settle(() => fake.writes.length === 1)
   expect(fake.remote().variable).toMatchObject([{ key: "token" }, { key: "key", value: "value" }])
   expect(node("http-collection-settings-pane")?.width).toBeLessThanOrEqual(72)
+})
+
+test("collection settings uses global primary and nested tabs without changing editor input", async () => {
+  setToolShortcuts(
+    "global",
+    validateShortcuts("global", {
+      common: {
+        previousTab: "F6",
+        nextTab: "F7",
+        previousNestedTab: "F8",
+        nextNestedTab: "F9",
+      },
+    }),
+  )
+  await mount()
+  await settings("file")
+  await click("http-auth-kind-none")
+  await settle(() => tui!.captureCharFrame().includes("SEM AUTENTICAÇÃO"))
+  const frame = tui!.captureCharFrame()
+  for (const hint of ["[F6←]", "[F7→]", "[F8←]", "[F9→]"]) expect(frame).toContain(hint)
+  await key("v")
+  await key("f")
+  expect(tui!.captureCharFrame()).toContain("SEM AUTENTICAÇÃO")
+  await key("F9")
+  const settingsId = `collection-settings:settings-w1:file:${fake.path}`
+  await settle(() => Boolean(node(`http-auth-token-${settingsId}`)?.visible))
+  await key("F8")
+  await settle(() => tui!.captureCharFrame().includes("SEM AUTENTICAÇÃO"))
+  await key("F7")
+  await settle(() => Boolean(node("http-script-tab-preRequest")?.visible))
+  expect(tui!.renderer.currentFocusedRenderable?.id).toBe(`http-scripts-${settingsId}`)
+  await key("F9")
+  const editorId = `http-script-editor-postResponse-${settingsId}`
+  expect(tui!.renderer.currentFocusedRenderable?.id).toBe(`http-scripts-${settingsId}`)
+  await key("RETURN")
+  await settle(() => tui!.renderer.currentFocusedRenderable?.id === editorId)
+  const editor = node(editorId) as TextareaRenderable
+  const original = editor.plainText
+  await act(async () => tui!.mockInput.typeText("afzv/?"))
+  await settle(() => editor.plainText.includes("afzv/?"))
+  await key("F7")
+  expect(tui!.renderer.currentFocusedRenderable?.id).toBe(editorId)
+  expect(editor.plainText).toContain("afzv/?")
+  expect(editor.plainText.length).toBe(original.length + 6)
+  expect(node("http-collection-variable-add")).toBeUndefined()
+  await key("ESCAPE")
+  await key("F6")
+  await settle(() => tui!.captureCharFrame().includes("SEM AUTENTICAÇÃO"))
 })

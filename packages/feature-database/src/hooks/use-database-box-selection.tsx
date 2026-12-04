@@ -1,6 +1,9 @@
 import type { KeyEvent } from "@opentui/core"
 import { useRenderer } from "@opentui/react"
-import { useConfiguredKeyboard as useKeyboard } from "@xupon/tuiminal-core/keyboard/react"
+import {
+  ShortcutScope,
+  useConfiguredKeyboard as useKeyboard,
+} from "@xupon/tuiminal-core/keyboard/react"
 import { COLORS } from "@xupon/tuiminal-core/settings/theme"
 import { FocusSelectionOverlay } from "@xupon/tuiminal-core/ui/FocusSelectionOverlay"
 import { focusDirectionForKey, nextFocusTarget } from "@xupon/tuiminal-core/ui/focus-navigation"
@@ -131,7 +134,11 @@ export function useDatabaseBoxSelection({
           onFocus={() => focus(target)}
         />
       ) : null,
-    focusNode: open ? <SelectionFocus id={id} onKey={handleSelectionKey} /> : null,
+    focusNode: open ? (
+      <ShortcutScope tool="database" context="pane-selection" rootId={id}>
+        <SelectionFocus id={id} onKey={handleSelectionKey} />
+      </ShortcutScope>
+    ) : null,
   }
 }
 

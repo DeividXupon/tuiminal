@@ -115,7 +115,7 @@ test("a native terminal keeps its process and output across repeated feature swi
     await key("4", { meta: true })
     if (cycle === 0) {
       await settle(() => Boolean(tui?.renderer.root.findDescendantById("http-source-local-card")))
-      await key("l")
+      await key("l", { ctrl: true })
       await settle(() =>
         Boolean(tui?.renderer.root.findDescendantById("http-navigation-collection")),
       )

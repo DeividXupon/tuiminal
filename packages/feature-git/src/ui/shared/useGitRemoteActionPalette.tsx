@@ -1,3 +1,5 @@
+import { ShortcutScope } from "@xupon/tuiminal-core/keyboard/react"
+import { remoteActionShortcut } from "./remote-action-shortcuts"
 import type { Renderable } from "@opentui/core"
 import { useRenderer, useTerminalDimensions } from "@opentui/react"
 import { COLORS } from "@xupon/tuiminal-core/settings/theme"
@@ -16,12 +18,14 @@ export const GIT_REMOTE_ACTION_PALETTE_ID = "git-action-palette"
  */
 export function useGitRemoteActionPalette<Id extends string>({
   active,
+  shortcutContext,
   title,
   buildActions,
   onRun,
   boxes,
 }: {
   active: boolean
+  shortcutContext: string
   /** Untranslated title. */
   title: string
   buildActions: () => readonly GitRemotePaletteAction<Id>[]
@@ -33,8 +37,15 @@ export function useGitRemoteActionPalette<Id extends string>({
   const [open, setOpen] = useState(false)
   const previousFocus = useRef<Renderable | null>(null)
   const visible = open && active
-  const box = useGitPaneBoxSelection({ active, paletteOpen: visible, boxes })
-  const actions = visible ? buildActions() : []
+  const box = useGitPaneBoxSelection({ active, paletteOpen: visible, boxes, shortcutContext })
+  const actions = visible
+    ? buildActions().map((action) => ({
+        ...action,
+        shortcutRef: remoteActionShortcut(shortcutContext, action.id),
+        shortcut: "",
+        key: action.id === "copy-sha" ? { name: "y" } : action.key,
+      }))
+    : []
   // Palette colors are read at open time so palette switches apply to the next opening.
   const tags = useMemo(() => {
     void visible
@@ -65,17 +76,19 @@ export function useGitRemoteActionPalette<Id extends string>({
   }
 
   const palette = visible ? (
-    <ActionPalette
-      id={GIT_REMOTE_ACTION_PALETTE_ID}
-      title={title}
-      accent={COLORS.git}
-      actions={actions}
-      tags={tags}
-      width={terminal.width}
-      height={terminal.height}
-      onRun={(id) => close(() => (id === "choose-box" ? box.openSelection() : onRun(id)))}
-      onClose={() => close()}
-    />
+    <ShortcutScope tool="git" context="action-palette" rootId={GIT_REMOTE_ACTION_PALETTE_ID}>
+      <ActionPalette
+        id={GIT_REMOTE_ACTION_PALETTE_ID}
+        title={title}
+        accent={COLORS.git}
+        actions={actions}
+        tags={tags}
+        width={terminal.width}
+        height={terminal.height}
+        onRun={(id) => close(() => (id === "choose-box" ? box.openSelection() : onRun(id)))}
+        onClose={() => close()}
+      />
+    </ShortcutScope>
   ) : null
 
   return {

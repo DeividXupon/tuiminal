@@ -2,6 +2,7 @@ import { useTerminalDimensions } from "@opentui/react"
 import { displayWidth, translateUi, truncateDisplay } from "@xupon/tuiminal-core/i18n/index"
 import { COLORS, LAYOUT } from "@xupon/tuiminal-core/settings/theme"
 import { InlineButton } from "@xupon/tuiminal-core/ui/InlineButton"
+import { shortcutLabel } from "@xupon/tuiminal-core/keyboard/bindings"
 import type { GitWorkspaceTab } from "../model/workspace"
 import type { GitHubNavigationIdentity } from "./GitNavigationContext"
 
@@ -28,15 +29,26 @@ export function GitNavigationHeader({
 }) {
   const terminal = useTerminalDimensions()
   const width = Math.max(1, terminal.width - LAYOUT.outerPadding * 2)
-  const diffs = translateUi("[C] DIFFS")
-  const compare = translateUi("[C] COMPARAR")
+  const diffs = translateUi("[C] DIFFS").replace(/^\[[^\]]+\]\s*/, "")
+  const compare = translateUi("[C] COMPARAR").replace(/^\[[^\]]+\]\s*/, "")
+  const caption = (action: string, label: string) =>
+    [shortcutLabel("git", "workspace", action), label].filter(Boolean).join(" ")
   const remote = [
-    ["pr", translateUi("[2] PR")],
-    ["issues", translateUi("[3] ISSUES")],
-    ["inbox", translateUi("[4] INBOX")],
+    ["pr", "showPullRequests", translateUi("[2] PR").replace(/^\[[^\]]+\]\s*/, "")],
+    ["issues", "showIssues", translateUi("[3] ISSUES").replace(/^\[[^\]]+\]\s*/, "")],
+    ["inbox", "showInbox", translateUi("[4] INBOX").replace(/^\[[^\]]+\]\s*/, "")],
   ] as const
-  const localMinimum = 7 + Math.max(displayWidth(diffs), displayWidth(compare))
-  const remoteMinimum = remote.reduce((total, [, label]) => total + displayWidth(label) + 2, 0)
+  const localMinimum =
+    displayWidth(caption("showDiffs", "")) +
+    4 +
+    Math.max(
+      displayWidth(caption("toggleCompare", diffs)),
+      displayWidth(caption("toggleCompare", compare)),
+    )
+  const remoteMinimum = remote.reduce(
+    (total, [, action, label]) => total + displayWidth(caption(action, label)) + 2,
+    0,
+  )
   const stacked = width < localMinimum + remoteMinimum + 3
   const localWidth = stacked
     ? width
@@ -70,7 +82,8 @@ export function GitNavigationHeader({
         <box id={localActionsId} style={{ flexDirection: "row", flexWrap: "wrap" }}>
           <InlineButton
             id="git-tab-base"
-            label="[1]"
+            label=""
+            shortcutRef={{ tool: "git", context: "workspace", action: "showDiffs" }}
             accent={COLORS.git}
             active={selected === "base"}
             onPress={() => onSelect("base")}
@@ -78,6 +91,7 @@ export function GitNavigationHeader({
           <InlineButton
             id={compareButtonId}
             label={localMode === "diffs" ? diffs : compare}
+            shortcutRef={{ tool: "git", context: "workspace", action: "toggleCompare" }}
             accent={COLORS.git}
             active={selected === "base"}
             onPress={onToggleMode}
@@ -92,11 +106,12 @@ export function GitNavigationHeader({
           style={{ height: 1, fg: selected === "base" ? COLORS.muted : COLORS.git }}
         />
         <box style={{ flexDirection: "row", flexWrap: "wrap" }}>
-          {remote.map(([tab, label]) => (
+          {remote.map(([tab, action, label]) => (
             <InlineButton
               key={tab}
               id={`git-tab-${tab}`}
               label={label}
+              shortcutRef={{ tool: "git", context: "workspace", action }}
               accent={COLORS.git}
               active={selected === tab}
               onPress={() => onSelect(tab)}

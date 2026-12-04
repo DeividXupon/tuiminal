@@ -14,6 +14,7 @@ import { InlineButton } from "@xupon/tuiminal-core/ui/InlineButton"
 import { ShortcutText } from "@xupon/tuiminal-core/ui/ShortcutText"
 import type { HttpRequestTableNavigation } from "../hooks/use-http-request-tables"
 import type { HttpKeyValue } from "../model/types"
+import { requestTableHint } from "./request-table-shortcuts"
 
 // Headers, saved rows and the draft use exactly the same column geometry.
 export const REQUEST_TABLE_ACTION_WIDTH = 5
@@ -199,7 +200,11 @@ export function HttpRequestTable({
         </scrollbox>
         {navigation.active && navigation.mode !== "block" ? (
           <ShortcutText
-            content={tableHint(navigation, multipart)}
+            content={requestTableHint(
+              tableHint(navigation, multipart),
+              multipart && navigation.mode === "table" && navigation.column === -1,
+            )}
+            shortcutMapping={false}
             wrapMode="none"
             style={{ height: 1, flexShrink: 0, fg: COLORS.muted, bg: COLORS.canvas }}
           />

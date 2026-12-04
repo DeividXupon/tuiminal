@@ -1,3 +1,4 @@
+import { pullRequestShortcutContext } from "../../model/remote-shortcut-context"
 import { translateUi } from "@xupon/tuiminal-core/i18n/index"
 import type { PullRequestActionAvailability, PullRequestActionKind } from "../../model/pr/actions"
 import type { PullRequestFocus, PullRequestWorkspaceAction } from "../../model/pr/navigation"
@@ -85,6 +86,7 @@ export function usePullRequestPalette({
   }
   const palette = useGitRemoteActionPalette<PullRequestPaletteId>({
     active: active && !blocked,
+    shortcutContext: pullRequestShortcutContext(focus, previewTab, Boolean(selectedComment)),
     title: "AÇÕES DO GIT · PULL REQUESTS",
     buildActions: () =>
       pullRequestPaletteActions({

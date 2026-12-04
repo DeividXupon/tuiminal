@@ -7,10 +7,15 @@ import {
   runnerProjectSummaries,
   runnerVisualStatus,
 } from "../model/status"
-import { RUNNER_CATEGORY_ICONS } from "../model/workspace"
+import { translateUi } from "@xupon/tuiminal-core/i18n/index"
 import { buildRunnerLogDocument, filterRunnerLogs } from "../rendering/log-document"
 import { commandKey, fitLine, formatDuration, portAddress } from "../rendering/presentation"
-import { runnerExecutionLabel, runnerStatusMarker, runnerSummaryParts } from "../rendering/status"
+import {
+  runnerExecutionLabel,
+  runnerStatusLabel,
+  runnerStatusMarker,
+  runnerSummaryParts,
+} from "../rendering/status"
 import { runnerCommandFooterHeight } from "../ui/RunnerCommandFooter"
 import { runnerFooterActions } from "../ui/runner-footer-actions"
 import {
@@ -18,14 +23,12 @@ import {
   runnerContentHeight,
   runnerHeaderLayout,
   runnerLogWidth,
-  runnerMultiCapacity,
-  runnerMultiLayout,
 } from "../ui/runner-layout"
 import { noop, TUTORIAL_COMMANDS, TUTORIAL_NOW, TUTORIAL_ROOT, tutorialExecution } from "./fixtures"
 
 function tutorialScene(scene: string, terminal: { width: number; height: number }) {
   const narrowRunner = terminal.width < 72
-  const shortRunner = terminal.height < 24
+  const shortRunner = false
   const idle = ["workspace", "commands", "projects", "manual", "finale"].includes(scene)
   const historyExpanded = scene === "history" && !shortRunner
   const listMode =
@@ -92,7 +95,7 @@ export function tutorialWorkspaceState(scene: string, terminal: { width: number;
   const summaryParts = runnerSummaryParts(
     commands.length,
     projectSummaries.get(projectRoot) ?? EMPTY_RUNNER_SUMMARY,
-    narrowRunner ? 0 : Math.floor(terminal.width / 2),
+    narrowRunner ? 12 : Math.floor(terminal.width / 2),
   )
   const header = runnerHeaderLayout(terminal.width, summaryParts.map((p) => p.text).join(""), 1)
   const project = { path: projectRoot, name: "runner-project", displayPath: projectRoot }
@@ -116,15 +119,7 @@ export function tutorialWorkspaceState(scene: string, terminal: { width: number;
         />
       ) : null,
   }
-  const visibleMultiExecutions = activeExecutions.slice(0, runnerMultiCapacity(terminal.width))
-  const hiddenMultiAfter = activeExecutions.length - visibleMultiExecutions.length
-  const multiLayout = runnerMultiLayout(
-    terminal.width,
-    commandPanelWidth,
-    visibleMultiExecutions.length,
-    0,
-    hiddenMultiAfter,
-  )
+  const visibleMultiExecutions = activeExecutions
   return {
     terminal,
     narrowRunner,
@@ -135,6 +130,7 @@ export function tutorialWorkspaceState(scene: string, terminal: { width: number;
     listMode,
     commands,
     projectRoot,
+    projectName: "runner-project",
     openedProjects: [project],
     projectSummaries,
     summaryParts,
@@ -151,13 +147,13 @@ export function tutorialWorkspaceState(scene: string, terminal: { width: number;
     commandOptions: commands.map((command) => {
       const execution = latest.get(commandKey(projectRoot, command.id))
       const status = runnerVisualStatus(execution)
-      const marker = execution
-        ? runnerStatusMarker(status)
-        : RUNNER_CATEGORY_ICONS[command.category]
+      const marker = runnerStatusMarker(status)
       return {
         name: `${marker} ${command.label}`,
         marker,
-        description: command.displayCommand,
+        description: execution
+          ? runnerExecutionLabel(execution).replace(`${marker} `, "")
+          : translateUi(runnerStatusLabel(status)),
         value: command.id,
         status,
       }
@@ -242,12 +238,8 @@ export function tutorialWorkspaceState(scene: string, terminal: { width: number;
     stopSelectedExecution: noop,
     visibleMultiExecutions,
     listeningPorts,
-    multiOffset: 0,
-    hiddenMultiBefore: 0,
-    hiddenMultiAfter,
-    ...multiLayout,
-    multiLogHeight: Math.max(4, runnerPanelHeight - 6),
-    slideMultiWindow: noop,
+    width: narrowRunner ? terminal.width - 2 : terminal.width - commandPanelWidth - LAYOUT.gap - 2,
+    height: runnerPanelHeight,
     showTimestamps: true,
   }
 }
@@ -277,7 +269,7 @@ function tutorialFooter(
     "idle" | "historyExpanded" | "viewMode" | "focusPane" | "listMode"
   >,
 ) {
-  const { idle, historyExpanded, viewMode, focusPane, listMode } = state
+  const { idle, historyExpanded, viewMode, focusPane } = state
   const footerActions = runnerFooterActions({
     selectedCommandState: idle ? undefined : scene === "stopped" ? "stopped" : "running",
     hasCommand: true,
@@ -309,14 +301,13 @@ function tutorialFooter(
     copySelectedLogs: noop,
     exportSelectedLogs: noop,
     clearSelectedLogs: noop,
+    viewMode,
+    toggleZoom: noop,
   })
   const logFooterActions = scene === "filter" ? footerActions.filter : footerActions.log
-  const footerHeight =
-    viewMode === "single" && (focusPane === "log" || listMode === "commands")
-      ? runnerCommandFooterHeight(
-          focusPane === "log" ? logFooterActions : footerActions.commands,
-          terminal.width - LAYOUT.outerPadding * 2,
-        )
-      : 1
+  const footerHeight = runnerCommandFooterHeight(
+    focusPane === "log" ? logFooterActions : footerActions.commands,
+    terminal.width - LAYOUT.outerPadding * 2,
+  )
   return { footerActions, logFooterActions, footerHeight }
 }

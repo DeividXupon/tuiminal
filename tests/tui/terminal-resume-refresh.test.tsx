@@ -71,6 +71,7 @@ async function fixture(remote = true, initialFailures: AgentResumeSource[] = [])
   const failures = new Set<AgentResumeSource>(initialFailures)
   const calls: AgentResumeSource[] = []
   const requestedLimits: number[] = []
+  const localMetadataRefreshes: boolean[] = []
   let heldSource: AgentResumeSource | undefined
   const pending: { signal: AbortSignal; release: () => void }[] = []
   const page = async (
@@ -124,9 +125,10 @@ async function fixture(remote = true, initialFailures: AgentResumeSource[] = [])
     return { threads, nextCursor: null, hasMore: false }
   }
   const mocks = [
-    spyOn(codex, "loadCodexResumeThreadsPage").mockImplementation((_cwd, signal, options) =>
-      page("codex", "local", signal, options?.limit),
-    ),
+    spyOn(codex, "loadCodexResumeThreadsPage").mockImplementation((_cwd, signal, options) => {
+      localMetadataRefreshes.push(options?.refreshMetadata ?? false)
+      return page("codex", "local", signal, options?.limit)
+    }),
     spyOn(codex, "loadRemoteCodexResumeThreadsPage").mockImplementation(
       (_profile, signal, options) => page("codex", "remote", signal, options?.limit),
     ),
@@ -177,6 +179,7 @@ async function fixture(remote = true, initialFailures: AgentResumeSource[] = [])
   return {
     calls,
     requestedLimits,
+    localMetadataRefreshes,
     failures,
     pending,
     hold(source: AgentResumeSource) {
@@ -251,11 +254,13 @@ test("one unavailable remote source leaves local results usable and is retried b
 
 test("without an active remote profile Enter refreshes all three local providers", async () => {
   const view = await fixture(false)
+  expect(view.localMetadataRefreshes).toEqual([false])
   await act(async () => tui?.mockInput.pressKey("/"))
   await act(async () => tui?.mockInput.typeText("fresh"))
   await act(async () => tui?.mockInput.pressEnter())
   await waitFor(() => view.resume?.recentThreads.length === 3)
   expect(view.calls.sort()).toEqual(["claude:local", "codex:local", "opencode:local"])
+  expect(view.localMetadataRefreshes).toEqual([false, true])
 })
 
 test("a repeated search cancels its previous remote read without losing fresh local results", async () => {
@@ -276,4 +281,26 @@ test("a repeated search cancels its previous remote read without losing fresh lo
   await waitFor(() => view.resume?.pagination.loadingInitial === false)
   expect(view.resume?.recentThreads).toHaveLength(6)
   expect(view.resume?.pagination.failedSources).toEqual([])
+})
+
+test("failed local Claude discovery keeps matching conversations usable and clears on retry", async () => {
+  const view = await fixture(false)
+  await act(async () => tui?.mockInput.pressKey("/"))
+  await act(async () => tui?.mockInput.typeText("fresh claude"))
+  await act(async () => tui?.mockInput.pressEnter())
+  await waitFor(() => view.resume?.pagination.loadingInitial === false)
+  const rowId = "terminal-resume-thread-fresh-claude-local"
+  expect(tui?.renderer.root.findDescendantById(rowId)).toBeDefined()
+
+  view.failures.add("claude:local")
+  await view.search()
+  expect(view.resume?.pagination.loadingInitial).toBe(false)
+  expect(tui?.renderer.root.findDescendantById(rowId)).toBeDefined()
+  expect(tui?.captureCharFrame()).toContain("Falha ao carregar agentes.")
+  expect(tui?.captureCharFrame()).toMatch(/Claude ·[\s│]*Local/)
+
+  view.failures.clear()
+  await view.search()
+  expect(tui?.renderer.root.findDescendantById(rowId)).toBeDefined()
+  expect(tui?.renderer.root.findDescendantById("terminal-resume-errors")).toBeUndefined()
 })

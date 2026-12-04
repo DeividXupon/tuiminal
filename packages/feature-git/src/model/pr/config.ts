@@ -1,4 +1,11 @@
-import { configObject, parseRemoteConfigBase } from "../remote-config"
+import {
+  configObject,
+  DEFAULT_REMOTE_PREVIEW,
+  parseRemoteConfigBase,
+  type RemotePreviewSettings,
+  type RemoteRepositoryScope,
+  resolveRemoteRepositoryScope,
+} from "../remote-config"
 import { validateRepositoryName } from "./query"
 import type { PullRequestColumn, PullRequestSection, PullRequestSort } from "./types"
 
@@ -23,19 +30,8 @@ export const PULL_REQUEST_SORTS: readonly PullRequestSort[] = [
   "number-asc",
 ]
 
-export type PullRequestPreviewConfig = {
-  open: boolean
-  position: "auto" | "right" | "bottom"
-  widthRatio: number
-  heightRatio: number
-}
-
-export type PullRequestProfile = {
-  host: string
-  repositories: string[]
+export type PullRequestProfile = RemoteRepositoryScope & {
   sections: PullRequestSection[]
-  /** Legacy setting retained on read/write; dashboard layout is automatic. */
-  previewPosition?: PullRequestPreviewConfig["position"]
 }
 
 export type PullRequestConfig = {
@@ -44,11 +40,12 @@ export type PullRequestConfig = {
     host: string
     pageSize: number
     refreshSeconds: number
-    preview: PullRequestPreviewConfig
+    preview: RemotePreviewSettings
     approveComment: string
     notifications: { desktop: boolean; discreet: boolean }
   }
-  profiles: Record<string, PullRequestProfile>
+  scope: RemoteRepositoryScope | null
+  sections: PullRequestSection[]
   repoPaths: Record<string, string[]>
 }
 
@@ -79,11 +76,12 @@ export const DEFAULT_PULL_REQUEST_CONFIG: PullRequestConfig = {
     host: "github.com",
     pageSize: 20,
     refreshSeconds: 300,
-    preview: { open: true, position: "auto", widthRatio: 0.45, heightRatio: 0.5 },
+    preview: { ...DEFAULT_REMOTE_PREVIEW, mobileHeightRatio: 2 / 3 },
     approveComment: "",
     notifications: { desktop: false, discreet: true },
   },
-  profiles: {},
+  scope: null,
+  sections: DEFAULT_PULL_REQUEST_SECTIONS.map((section) => ({ ...section })),
   repoPaths: {},
 }
 
@@ -94,6 +92,7 @@ export function parsePullRequestConfig(value: unknown): PullRequestConfig {
   const notifications = configObject(defaults.notifications) ?? {}
   const base = parseRemoteConfigBase(root, {
     defaultSections: DEFAULT_PULL_REQUEST_SECTIONS,
+    defaultPreview: DEFAULT_PULL_REQUEST_CONFIG.defaults.preview,
     previousDefaultSets: PREVIOUS_DEFAULT_PULL_REQUEST_SECTION_SETS,
     columns: PULL_REQUEST_COLUMNS,
     sorts: PULL_REQUEST_SORTS,
@@ -101,6 +100,7 @@ export function parsePullRequestConfig(value: unknown): PullRequestConfig {
   })
   return {
     version: 1,
+    ...base,
     defaults: {
       ...base.defaults,
       approveComment: typeof defaults.approveComment === "string" ? defaults.approveComment : "",
@@ -109,22 +109,15 @@ export function parsePullRequestConfig(value: unknown): PullRequestConfig {
         discreet: notifications.discreet !== false,
       },
     },
-    profiles: base.profiles,
-    repoPaths: base.repoPaths,
   }
 }
 
-export function pullRequestProfileForRoot(
+export function resolvePullRequestProfile(
   config: PullRequestConfig,
-  root: string,
-  fallback?: { host: string; repository: string } | null,
-) {
-  return (
-    config.profiles[root] ?? {
-      host: fallback?.host ?? config.defaults.host,
-      repositories: fallback ? [fallback.repository] : [],
-      sections: DEFAULT_PULL_REQUEST_SECTIONS.map((section) => ({ ...section })),
-      previewPosition: config.defaults.preview.position,
-    }
-  )
+  origin?: { host: string; repository: string } | null,
+): PullRequestProfile {
+  return {
+    ...resolveRemoteRepositoryScope(config.scope, config.defaults.host, origin),
+    sections: config.sections,
+  }
 }

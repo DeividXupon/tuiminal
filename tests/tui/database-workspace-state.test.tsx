@@ -519,7 +519,7 @@ test("rapid review confirmation applies one transaction and locks its approved s
   await key("d")
   await settle(() => tui?.captureCharFrame().includes("pressione [d]") ?? false)
   await key("d")
-  await settle(() => tui?.captureCharFrame().includes("[Ctrl+S]1") ?? false)
+  await settle(() => tui?.captureCharFrame().includes("[Ctrl+S] 1") ?? false)
   await key("s", { ctrl: true })
   await settle(() => Boolean(tui?.renderer.root.findDescendantById("database-changes-item-0")))
   await key("RETURN")
@@ -587,7 +587,12 @@ test("connection creation bounds keyboard listeners and releases them on close",
       await key("TAB")
       expect(renderer.keyInput.listenerCount("keypress")).toBeLessThanOrEqual(listListeners + 1)
     }
+    // Tab also visits buttons; begin the two-step Escape flow from an editable field.
+    await act(async () => renderer.root.findDescendantById("db-connection-name")?.focus())
+    await settle(() => renderer.currentFocusedRenderable?.id === "db-connection-name")
     await key("ESCAPE")
+    await settle(() => renderer.currentFocusedRenderable?.id !== "db-connection-name")
+    expect(renderer.root.findDescendantById("db-connection-name")).toBeDefined()
     await key("ESCAPE")
     await settle(() => Boolean(renderer.root.findDescendantById("database-connection-list")))
     expect(renderer.keyInput.listenerCount("keypress")).toBe(listListeners)

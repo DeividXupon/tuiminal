@@ -5,7 +5,16 @@ import {
   RenderableEvents,
   type ScrollBoxRenderable,
 } from "@opentui/core"
-import { useConfiguredKeyboard as useKeyboard, useShortcutHint } from "../keyboard/react"
+import { useKeyboard } from "@opentui/react"
+import { useShortcutKeyHandler } from "../keyboard/react"
+import { formatShortcutHints } from "../keyboard/bindings"
+import {
+  commonPaletteCommand,
+  paletteMoveDistance,
+  palettePanelForCommand,
+  isPaletteDialogCommand,
+} from "./action-palette-navigation"
+import { configuredPaletteActions, configuredPaletteActionForKey } from "./action-palette-shortcuts"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { displayWidth, translateUi, truncateDisplay } from "../i18n/index"
 import { COLORS } from "../settings/theme"
@@ -17,11 +26,8 @@ import {
   type ActionPaletteSideEntry,
   type ActionPaletteTag,
   actionPaletteActionEnabled,
-  actionPaletteActionForKey,
-  actionPalettePanelForKey,
   actionPaletteSideEntries,
   filterActionPaletteActions,
-  isActionPaletteKey,
 } from "./action-palette"
 import { InlineButton } from "./InlineButton"
 import { ModalSurface } from "./ModalSurface"
@@ -30,17 +36,6 @@ import { ShortcutText } from "./ShortcutText"
 function consume(key: KeyEvent) {
   key.preventDefault()
   key.stopPropagation()
-}
-
-function paletteDirection(key: KeyEvent, searchFocused: boolean) {
-  if (key.ctrl || key.meta || key.option || key.super) return 0
-  if (key.name === "up" || (!searchFocused && key.name === "k")) return -1
-  if (key.name === "down" || (!searchFocused && key.name === "j")) return 1
-  return 0
-}
-
-function isSlash(key: KeyEvent) {
-  return !key.shift && (key.name === "/" || key.sequence === "/")
 }
 
 function firstEnabledIndex(actions: readonly { disabledReason?: string | null | undefined }[]) {
@@ -71,7 +66,9 @@ function useListSelection<Item extends { id: string; disabledReason?: string | n
   )
   const move = (direction: number) => {
     if (!items.length) return
-    setSelectedId(items[(index + direction + items.length) % items.length]?.id ?? null)
+    setSelectedId(
+      items[(((index + direction) % items.length) + items.length) % items.length]?.id ?? null,
+    )
   }
   return { selected: items[index], selectedId: items[index]?.id ?? null, setSelectedId, move }
 }
@@ -115,7 +112,8 @@ function ActionPaletteRow({
         />
         <ShortcutText
           id={`${rowId}-title`}
-          content={`${action.shortcut ? `${action.shortcut} ` : ""}${translateUi(action.label)}`}
+          shortcutRef={action.shortcutRef}
+          content={`${!action.shortcutRef && action.shortcut ? `${action.shortcut} ` : ""}${translateUi(action.label)}`}
           {...(enabled ? {} : { shortcutColor: COLORS.border })}
           wrapMode="none"
           style={{
@@ -154,8 +152,7 @@ function ActionPaletteRow({
 /**
  * Searchable, tagged action list for a feature-owned `[?]` shortcut. Mount only while open:
  * the palette owns its keyboard handling and returns every outcome through callbacks.
- * An optional `side` column of equal-height blocks takes one third of the width, for
- * example versioned projects above local branches.
+ * An optional `side` column takes one third of the width for projects and branches.
  */
 export function ActionPalette<Id extends string>({
   active = true,
@@ -189,9 +186,11 @@ export function ActionPalette<Id extends string>({
   const [query, setQuery] = useState("")
   const [searchFocused, setSearchFocused] = useState(false)
   const [panel, setPanel] = useState<ActionPalettePanel>("actions")
+  const mapKey = useShortcutKeyHandler()
+  const configuredActions = useMemo(() => configuredPaletteActions(actions), [actions])
   const visible = useMemo(
-    () => filterActionPaletteActions(actions, query, tags),
-    [actions, query, tags],
+    () => filterActionPaletteActions(configuredActions, query, tags),
+    [configuredActions, query, tags],
   )
   const sideEntries = useMemo(() => actionPaletteSideEntries(side ?? [], query), [query, side])
   const actionSelection = useListSelection(visible)
@@ -250,13 +249,21 @@ export function ActionPalette<Id extends string>({
     side?.find((section) => section.id === entry.sectionId)?.onSelect(entry.itemId)
   }
 
-  const handleNavigation = (key: KeyEvent, searchFocused: boolean) => {
-    const nextPanel = showSide && !searchFocused ? actionPalettePanelForKey(key, activePanel) : null
+  const handleNavigation = (
+    key: KeyEvent,
+    searchFocused: boolean,
+    command: ReturnType<typeof commonPaletteCommand>,
+  ) => {
+    const nextPanel =
+      showSide && !searchFocused ? palettePanelForCommand(command, key, activePanel) : null
     if (nextPanel) {
       setPanel(nextPanel)
       return true
     }
-    const direction = paletteDirection(key, searchFocused)
+    const direction = paletteMoveDistance(
+      command,
+      Math.max(1, Math.floor((list.current?.viewport.height ?? 10) / 2)),
+    )
     if (!direction) return false
     if (activePanel === "side") sideSelection.move(direction)
     else actionSelection.move(direction)
@@ -267,30 +274,38 @@ export function ActionPalette<Id extends string>({
     if (key.name === "escape") {
       if (searchFocused) dialog.current?.focus()
       else onClose()
-    } else if (!searchFocused && isActionPaletteKey(key)) onClose()
-    else if (!searchFocused && isSlash(key)) input.current?.focus()
-    else return false
+    } else return false
     return true
   }
 
-  useKeyboard((key) => {
+  useKeyboard((physicalKey) => {
     if (!active) return
     const searchFocused = input.current?.focused ?? false
-    if (handleDialogKey(key, searchFocused) || handleNavigation(key, searchFocused)) {
+    const commonAction = commonPaletteCommand(physicalKey, searchFocused)
+    if (!searchFocused && isPaletteDialogCommand(commonAction)) {
+      if (commonAction === "openActions") onClose()
+      else input.current?.focus()
+      consume(physicalKey)
+      return
+    }
+    const key = commonAction ? physicalKey : mapKey(physicalKey)
+    if (handleNavigation(key, searchFocused, commonAction) || handleDialogKey(key, searchFocused)) {
       consume(key)
     } else if (isEnter(key)) {
       consume(key)
       if (activePanel === "side") choose(sideSelection.selected)
       else run(selected)
     } else if (!searchFocused) {
-      const direct = actionPaletteActionForKey(actions, key)
+      const direct = configuredPaletteActionForKey(actions, physicalKey, key)
       if (!direct) return
       consume(key)
       run(direct)
     }
   })
 
-  const searchPlaceholder = useShortcutHint(
+  const searchPlaceholder = formatShortcutHints(
+    "global",
+    "common",
     translateUi(searchFocused ? "Pesquisar ações…" : "[/] Buscar"),
   )
   const available = visible.filter(actionPaletteActionEnabled).length

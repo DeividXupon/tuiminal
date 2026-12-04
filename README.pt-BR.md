@@ -268,13 +268,22 @@ PR, Issues e Inbox colocam `[?] Ações` ao lado do título, sem rodapé de nave
 nem linhas vazias nas bordas externas. Uma linha horizontal separa o título das abas
 do Git acima dele. Em telas largas, PR e Issues colocam seções
 e criação na mesma linha; telas menores empilham esses controles. As abas das seções
-alternam fundos suaves do tema, mantendo o destaque da aba ativa. A posição da prévia
-é automática, sem comandos para ocultar ou reposicionar. As listas e os detalhes da
+alternam fundos suaves do tema, mantendo o destaque da aba ativa. As dimensões do
+terminal escolhem entre painéis lado a lado e empilhados. As listas e os detalhes da
 prévia em foco carregam a próxima página ao chegar ao fim pela navegação ou rolagem,
 sem comando manual para carregar mais.
 
+As seções salvas de PR e Issues e a seleção de repositórios valem para todos os
+projetos. Altere essas opções nas configurações do Git com `[,]`. Sem uma seleção
+salva, cada painel abre o origin do GitHub do projeto atual ou o escopo da conta
+autenticada.
+Em `git-pr.yaml` e `git-issues.yaml`, `defaults.preview` define a visibilidade,
+a ordem dos painéis e a proporção da prévia em cada layout.
+[Opções da prévia](docs/design/git-pr-interface.md#5-responsive-contract)
+
 ### `[2] PR`
 
+- Em terminais estreitos, os painéis ficam empilhados. Título, branches, abas e ações da PR quebram linha conforme a largura disponível; painéis baixos rolam de forma independente, mantendo a identificação da PR visível.
 - `[Ctrl+N]` abre o formulário de criação com seletores pesquisáveis de repositório e das branches remotas base e comparada, título, descrição em Markdown e opção draft. A base começa com a branch padrão do repositório selecionado e pode ser trocada. O título começa com a primeira linha do último commit da branch comparada e continua editável. O Tuiminal verifica as duas branches escolhidas antes de um único envio à API do GitHub; ele não faz push da branch local.
 - Começa com **My PRs**, **Review requested**, **All**, **Open** e **Closed**; os três últimos mostram todos os PRs não arquivados, somente os abertos ou somente os fechados dentro do escopo atual.
 - Lista estado, repositório, revisão, CI, autor, responsáveis, comentários, labels e tamanho do diff.
@@ -376,7 +385,11 @@ no próprio painel de contexto, mantendo o texto e o foco para você corrigir.
 | Alterar projeto/branch de Diffs | `[Ctrl+P]` |
 | Editar query remota | `[/]` |
 
-O escopo remoto é salvo nos perfis de Git. A escolha local de Diffs fica separada em `~/.config/tuiminal/git-diffs.json`; o navegador fica em `~/.config/tuiminal/git-browser.json`; itens salvos do Inbox ficam em `~/.config/tuiminal/git-inbox.json` com permissão `0600`.
+Diffs abre o repositório Git que contém a pasta de lançamento. Fora de um
+repositório, use **Escolher projeto** ou `[Ctrl+P]`. A escolha vale para a sessão
+atual. O escopo do GitHub é salvo nos YAMLs de PRs e Issues. O navegador fica em
+`~/.config/tuiminal/git-browser.json` e os itens salvos do Inbox ficam em
+`~/.config/tuiminal/git-inbox.json` com permissão `0600`.
 
 <a id="runner"></a>
 
@@ -397,10 +410,10 @@ simulados e preservam os arquivos do projeto e as sessões em execução. Use
 
 - **Detectar automaticamente:** scripts JavaScript, Composer/PHP, Laravel, Symfony, Python/Django, Go, Rust, Ruby/Rails, Maven, Gradle, .NET, Deno, Taskfile, Makefile, justfile e Docker Compose.
 - **Executar qualquer coisa:** o campo manual aceita o comando literal; `[Ctrl+S]` salva o comando com nome e opção explícita de PTY.
-- **Iniciar ou parar comandos:** `[Enter]`, `[Espaço]` ou um clique inicia um comando parado ou para sua execução ativa. Use `[L/→]` para ver os logs sem interrompê-lo.
-- **Identificar o estado:** abas, comandos, histórico e cabeçalhos dos logs usam a cor de execução do tema, verde para sucesso, vermelho para falha e amarelo para verificações ou encerramento. As abas indicam o estado pela cor do nome, sem símbolo ao lado. Os nomes dos comandos ficam sempre brancos; apenas os indicadores mudam de cor, sem texto de estado na lista de comandos. Os comandos mantêm o último resultado, e os contadores do topo pertencem ao projeto selecionado. A saúde do serviço tem um indicador separado do estado do processo.
+- **Iniciar ou parar comandos:** `[Enter]` ou `[Espaço]` ativa o item focado. O clique apenas seleciona e permite inspecioná-lo; `[L/→]` foca seu log.
+- **Identificar o estado:** a navegação separa Comandos, Ativos e Flows. Nomes, símbolos e texto de estado distinguem execução de seleção. Verde indica sucesso, vermelho falha e cinza inatividade; o cabeçalho resume o projeto selecionado. Os detalhes mostram comando completo, projeto, tentativa e duração, com identificação explícita de execuções anteriores.
 - **Acompanhar logs:** alternar stdout/stderr, filtrar, copiar, exportar, mostrar horários e enviar dados para `stdin` ou PTY.
-- **Ver vários serviços:** o modo Multi mostra até três logs lado a lado e navega por grupos adicionais.
+- **Ver vários serviços:** Multi mantém a navegação ao lado de uma grade adaptável e rolável: duas colunas quando há espaço, uma em telas menores. `[Z]` amplia o log selecionado e restaura a grade. Processos e buffers permanecem durante mudanças de foco, layout e projeto.
 - **Ordenar comandos e serviços:** dependências aguardam conclusão com sucesso ou início com health check. Ciclos e referências inexistentes são rejeitados antes de executar; falha ou cancelamento bloqueia dependentes pendentes.
 - **Salvar fluxos por projeto:** `[Ctrl+Y]` abre o arquivo YAML de configuração dentro do terminal. Crie fluxos nomeados com etapas sequenciais e paralelas e execute, pare ou reinicie pela TUI.
 - **Editar comandos localmente:** configure comando literal, diretório, ambiente/perfil, PTY, reinício e health check, inclusive para comandos detectados. O editor mostra documentação, validação e sugestões por teclado e mouse sem alterar arquivos do projeto.
@@ -441,7 +454,7 @@ Edite `commands`, `flows` e `profiles` em YAML, com cores de sintaxe e ajuda con
 
 ### Atalhos essenciais do Runner
 
-O rodapé de comandos inclui Multi, histórico, ambiente, remoção de comandos salvos e ações para copiar, exportar e limpar logs. Com o foco no log, o rodapé também mostra filtro, seleção de stream e horários. Enquanto o filtro do log é editado, o rodapé mostra apenas `[Enter] Aplicar`, que mantém o filtro e volta ao log, e `[Esc] Fechar`. Os dois rodapés distribuem os atalhos em linhas conforme a largura do terminal. No cabeçalho, `[N] Nova aba` fica entre as abas existentes e o resumo de comandos e abre o seletor de projetos. O botão `[/]` ao lado do campo de comando foca esse campo, assim como a tecla `[/]`. `[P]` alterna entre comandos e processos ativos, e `[D]` refaz a descoberta, pelos botões no cabeçalho do painel de comandos ou pelos atalhos.
+O rodapé mostra poucas ações do painel focado: Rodar/Parar e Log na navegação; Lista, Filtro e Histórico no log; Único/Multi, Ampliar e Ações em ambos. Configuração, ambiente, exportação e demais recursos ficam em `[?]`. As ações quebram linhas em terminais estreitos, que mostram um painel por vez. `[L/→]` abre os detalhes e `[H/←]` retorna. `[Esc]` fecha o contexto atual e restaura o foco; campos e PTYs mantêm a digitação. O cabeçalho reúne abas de projetos, `[N] Nova aba` e um resumo compacto. `[/]` foca o comando manual e `[D]` refaz a descoberta.
 
 A paleta de ações reúne os comandos disponíveis, com categorias e motivos para ações desabilitadas. Use `[/]` para buscar, `[↑/↓]` ou `[J/K]` para navegar e `[Enter]` ou clique para escolher. `[Esc]` sai da busca antes de fechar a paleta e devolver o foco. Os atalhos existentes continuam disponíveis.
 
@@ -451,16 +464,16 @@ A paleta de ações reúne os comandos disponíveis, com categorias e motivos pa
 | Focar comando manual / salvar | `[/]` / `[Ctrl+S]` |
 | Editor YAML | `[Ctrl+Y]` |
 | Novo comando / fluxo (lista de gerenciamento) | `[Ctrl+N]` / `[Ctrl+F]` |
-| Executar / parar / reiniciar fluxo selecionado | `[Ctrl+R]` / `[Ctrl+K]` / `[Ctrl+T]` |
+| Executar / parar fluxo selecionado | `[Enter]` / `[Espaço]` em Flows; `[Ctrl+R]` / `[Ctrl+K]` / `[Ctrl+T]` executa/para/reinicia na configuração |
 | Nova linha e recuo YAML / sugestões / salvar | `[Enter]` e `[Tab]` / `[Ctrl+Space]` / `[Ctrl+S]` |
 | Consultar recomendações YAML | `[Ctrl+J/K]` |
-| Comandos / processos ativos | `[P]` |
+| Comandos / Ativos / Flows | `[A←]` / `[F→]` na navegação |
 | Escolher painel | `[M]`, setas ou `[H/J/K/L]`, depois `[Enter]`; `[Esc]` cancela |
 | Visualização única / múltipla | `[Shift+M]` |
-| Grupo anterior / seguinte no modo múltiplo | `[A←]` / `[F→]` |
+| Selecionar processo no Multi / ampliar ou restaurar seu log | `[J/K]` ou setas / `[Z]` |
 | Lista → log / log → lista | `[L/→]` / `[H/←]` |
 | Abrir ou recolher histórico | `[S]` |
-| Buscar ações | `[?]` (também `[A]` no modo único / `[Shift+A]` no múltiplo) |
+| Filtrar logs / buscar ações | `[F]` no log / `[?]` |
 | Abrir outro projeto | `[N]` |
 | Alternar projetos do Runner | `[1]`–`[4]` |
 | Fechar tab de projeto sem parar processos | `[X]` |
@@ -673,23 +686,25 @@ plano com o backend nativo.
 ### O que você pode fazer
 
 - Abrir terminais sem limite fixo de quantidade, com no máximo dois por seção, lado a lado ou um acima do outro. As listas da barra lateral têm rolagem quando ficam cheias, com navegação pela roda do mouse e pelo teclado.
+- Clicar nos controles de agentes que aceitam entrada do mouse. Segure `[Alt]` e clique em uma URL `http://` ou `https://` visível em uma linha para abri-la no navegador do sistema.
 - Ver no canto superior direito de cada painel a pasta do projeto, a branch e o estado Git **Limpo** ou a contagem de linhas, como **+1654 -54** (adições em verde, remoções em vermelho). Passe o mouse sobre uma tag para ver uma explicação curta. As tags acompanham `cd` em terminais locais e tmux sem reduzir o PTY; fora de um repositório mostram **Sem Git**, e sessões remotas de agentes integrados consultam o projeto selecionado por SSH.
 - **Novo terminal** sempre abre uma seção separada. Para dividir a seção atual, use a Master Key seguida de `[C]` (lado) ou `[Shift+H]` (abaixo).
 - A lista de ações da Master Key usa títulos na cor primária adequada ao tema e tags coloridas alinhadas à direita para recursos, capacidades exclusivas de agentes, operações de terminal, controles da sidebar, navegação e ações do app. `[C]` e `[G]` não fazem parte desse menu; `[R]` fica disponível para o projeto remoto do agente integrado ativo.
 - Use a Master Key `[M]` para escolher entre a sidebar e os boxes visíveis de terminal, histórico de mensagens enviadas e Live Diff. O box que tinha foco fica destacado em azul, as outras opções ficam levemente escurecidas e a instrução central usa um fundo próprio adaptado ao tema; navegue com as setas ou `[H/J/K/L]` e pressione `[Enter]` para focá-lo.
 - Use o botão **Novo agente** da sidebar para escolher o provedor, o projeto e o ambiente de uma sessão integrada de agente.
 - Use a Master Key `[A]` ou **Novo agente** para escolher Codex, Claude Code ou OpenCode. Escolher um provedor abre **Projetos recentes** e **Projetos Git** encontrados automaticamente. `[E]` seleciona Local ou qualquer alias SSH de `~/.ssh/config` sem mudar o alias ativo nas configurações. As listas ficam separadas por provedor e máquina/servidor; a descoberta Git é limitada e ocorre em segundo plano. `[/]` foca a pesquisa de projetos, que filtra por nome ou caminho; `[Esc]` volta à lista mantendo o filtro. Clique em um projeto ou pressione `[Enter]` para iniciar o agente. `[P]` abre uma tela de busca de pasta com `~/` já focado. As sugestões atualizam enquanto você digita; as setas selecionam uma sugestão, `[Tab]` completa o caminho e entra na pasta. `[Enter]` escolhe a pasta digitada e volta à lista de projetos. `[Esc]` volta de projetos para provedores e depois cancela. O loader compartilhado aparece apenas enquanto o agente inicia, a pasta escolhida é validada, os aliases SSH ainda estão carregando ou o catálogo de projetos do Live Diff não está disponível; a descoberta de projetos e o autocomplete em segundo plano continuam interativos. Falhas ao iniciar mantêm o destino disponível para tentar novamente. Se o CLI selecionado do Codex, Claude Code ou OpenCode estiver ausente ou incompatível, um terminal local guiado mostra comandos manuais de atualização e instalação oficial; lançamentos remotos adicionam um terminal SSH quando necessário. O Tuiminal nunca digita nem executa esses comandos, e uma revalidação bem-sucedida repete exatamente a abertura original. Tarefas e aprovações continuam na interface oficial do provedor selecionado.
-- Em `[,]` → **Conexão remota**, pressione `[Enter]` para escolher um alias `Host` explícito descoberto de `~/.ssh/config` (inclusive em arquivos `Include` limitados), ative-o com `[Enter]` ou `[A]` e teste o acesso. Configure usuário, endpoint, porta, identidade, agente, proxy e jump hosts somente no OpenSSH; o Tuiminal não solicita nem armazena esses valores e chama `ssh` com o alias escolhido. Aberturas automatizadas neutralizam comandos remotos, masters de conexão e forwards definidos pelo alias; aliases usados por túneis não podem definir seus próprios forwards dinâmicos, locais ou remotos. **Verificar servidor** confere o GitHub via SSH e se o Codex CLI está instalado, autenticado e oferece o app-server. **Configurar servidor** abre um terminal SSH interativo com um tutorial passo a passo embaixo; você executa cada comando, e **Confirmar configuração** testa novamente a barreira atual antes de avançar. Antes de abrir uma interface Codex remota, o Tuiminal valida os CLIs local e remoto, o SSH, a pasta escolhida, a conta remota do Codex, versões compatíveis, os recursos de daemon/proxy, a inicialização do daemon persistente e a resposta `initialize` do proxy. As versões do CLI local, CLI remoto, app-server do daemon e app-server inicializado devem ser exatamente iguais. Divergências do serviço mostram separadamente as versões do CLI instalado e do serviço, com orientação de reinicialização manual em vez de comandos de instalação do CLI. Recurso ausente ou incompatível abre um modal localizado: `[Esc]` preserva a seleção da abertura, enquanto `[Enter]` abre terminais local e remoto divididos que mostram as versões detectadas, `codex update` e a alternativa do instalador POSIX oficial. O Tuiminal nunca preenche nem executa esses comandos; uma revalidação bem-sucedida fecha somente os terminais do guia e repete a sessão nova ou retomada original. A instalação remota é dona do daemon compartilhado, enquanto o Tuiminal fecha somente sua TUI local, relay e proxy SSH descartável — nunca o daemon. O Tuiminal combina os agentes recentes das duas máquinas no painel Agentes da Master Key, identificando as linhas remotas pelo perfil; selecione uma conversa remota ali para retomá-la com o histórico público e o estado atual reidratados. A Master Key `[N]` sempre abre um terminal local. Nenhuma porta do servidor é exposta. A navegação e a inicialização não copiam projetos, e o Tuiminal não instala ferramentas nem conecta contas por você. O [protocolo app-server é experimental e depende da versão](https://learn.chatgpt.com/docs/app-server); consulte o comando oficial [`codex update`](https://learn.chatgpt.com/docs/developer-commands#codex-update).
+- Em `[,]` → **Conexão remota**, pressione `[Enter]` para escolher um alias `Host` explícito descoberto de `~/.ssh/config` (inclusive em arquivos `Include` limitados), ative-o com `[Enter]` ou `[A]` e teste o acesso. Configure usuário, endpoint, porta, identidade, agente, proxy e jump hosts somente no OpenSSH; o Tuiminal não solicita nem armazena esses valores e chama `ssh` com o alias escolhido. Aberturas automatizadas neutralizam comandos remotos, masters de conexão e forwards definidos pelo alias; aliases usados por túneis não podem definir seus próprios forwards dinâmicos, locais ou remotos. **Verificar servidor** confere o GitHub via SSH e se o Codex CLI está instalado, autenticado e oferece o app-server. **Configurar servidor** abre um terminal SSH interativo com um tutorial passo a passo embaixo; você executa cada comando, e **Confirmar configuração** testa novamente a barreira atual antes de avançar. Antes de abrir uma interface Codex remota, o Tuiminal valida os CLIs local e remoto, o SSH, a pasta escolhida, a conta remota do Codex, versões compatíveis, os recursos de daemon/proxy, a inicialização do daemon persistente e a resposta `initialize` do proxy. As versões do CLI local, CLI remoto, app-server do daemon e app-server inicializado devem ser exatamente iguais. Divergências do serviço mostram separadamente as versões do CLI instalado e do serviço. O guia remoto mostra `codex app-server daemon update --from-cli` para atualizar e reiniciar o serviço usando o pacote do CLI instalado, orienta aguardar até não haver tarefas ativas ou na fila e avisa que a reinicialização pode interromper trabalho. O guia local aponta para o terminal remoto; depois da atualização, revalide para tentar novamente. Recurso ausente ou incompatível abre um modal localizado: `[Esc]` preserva a seleção da abertura, enquanto `[Enter]` abre terminais local e remoto divididos que mostram as versões detectadas, `codex update` e a alternativa do instalador POSIX oficial. O Tuiminal nunca preenche nem executa esses comandos; uma revalidação bem-sucedida fecha somente os terminais do guia e repete a sessão nova ou retomada original. A instalação remota é dona do daemon compartilhado, enquanto o Tuiminal fecha somente sua TUI local, relay e proxy SSH descartável — nunca o daemon. O Tuiminal combina os agentes recentes das duas máquinas no painel Agentes da Master Key, identificando as linhas remotas pelo perfil; selecione uma conversa remota ali para retomá-la com o histórico público e o estado atual reidratados. A Master Key `[N]` sempre abre um terminal local. Nenhuma porta do servidor é exposta. A navegação e a inicialização não copiam projetos, e o Tuiminal não instala ferramentas nem conecta contas por você. O [protocolo app-server é experimental e depende da versão](https://learn.chatgpt.com/docs/app-server); consulte o comando oficial [`codex update`](https://learn.chatgpt.com/docs/developer-commands#codex-update).
+- Painéis integrados de Codex, Claude Code e OpenCode reabrem automaticamente a mesma conversa quando uma falha de conexão detectada dura três minutos. Uma tela de carregamento explica o reinício. Provedor, projeto, servidor, painel e histórico salvo são mantidos; rascunhos não enviados podem ser perdidos. Terminais comuns e sessões externas não são reiniciados. Ao sair normalmente de um agente integrado, seu terminal fecha.
 - O OpenCode usa seu próprio caminho remoto first-party: o Tuiminal inicia ou reutiliza um `opencode serve` por versão e diretório em uma porta de loopback escolhida no remoto, recupera registros obsoletos e o transporta por um encaminhamento SSH descartável, negocia o protocolo público v2/v1 e abre a TUI oficial local. HTTP e SSE públicos fornecem estado, título, atividade, histórico, alterações por mensagem e metadados de retomada. A TUI v2 pertencente ao Tuiminal oculta sua barra de abas sem alterar configurações globais. Cada terminal físico tem uma única linha em Agentes para a sessão raiz visível; sessões filhas/subagentes não aparecem. Fechar o Tuiminal desconecta TUI, observador e encaminhamento enquanto servidor e turno remotos continuam; fechar o painel explicitamente interrompe apenas o turno raiz selecionado. Nenhuma porta é exposta publicamente.
 - O Claude Code 2.1.63+ roda localmente em sua TUI oficial com hooks HTTP por execução enviados por `--settings`; o Tuiminal não lê nem altera `~/.claude`. A persistência remota é habilitada no Claude Code 2.1.285+: o Tuiminal cria ou anexa uma sessão oficial em segundo plano com configurações de processo sem hooks e observa o estado público por um único poller compartilhado de `claude agents --json --all` a cada cinco segundos por projeto. Fechar o Tuiminal desconecta anexo e observador enquanto o turno pertencente ao supervisor continua; fechar o painel explicitamente executa `claude stop`. Versões anteriores ainda suportadas mantêm o ciclo de vida foreground anexado anterior. Sessões persistentes em segundo plano expõem estado público e metadados limitados de retomada sem ler arquivos internos do Claude; o histórico detalhado de hooks não fica disponível nessas sessões.
 - Na sessão remota de agente integrado ativa, use a Master Key `[R]` para criar ou atualizar um espelho local completo. A tag do painel mostra o último estado conhecido; a comparação e a sincronização também mantêm um diálogo de progresso focado para que `[Esc]` possa cancelar com segurança. No primeiro uso, escolha uma pasta local; o projeto remoto `/tui` será salvo como `tui-sync` dentro dela. Um destino preexistente desconhecido nunca é substituído. Toda comparação explícita inclui arquivos ocultos e ignorados, dependências, caches e `.git`, reaproveita hashes de conteúdo salvos e calcula novamente apenas candidatos cujos metadados mudaram. Alterações restritas a metadados do controle de versão, árvores de dependências/cache ou saídas geradas não acionam o indicador de dessincronização do painel, mas continuam aparecendo na revisão e sendo sincronizadas normalmente. Uma revisão paginada mostra caminhos novos, alterados, removidos e em conflito, e uma confirmação explícita permite que o remoto substitua mudanças locais. Durante a verificação, a revisão ou a transferência, `[A]` alterna a sincronização automática para esse projeto remoto. Quando ativada, cada prompt concluído com sucesso executa uma sincronização remota para local em segundo plano, considera a configuração como autorização para substituir alterações locais, mostra o progresso na tag do painel e notifica somente em caso de falha. Retomar uma thread concluída enquanto estava fechada agenda um único catch-up coalescido depois da reidratação; threads ativas, com falha, interrompidas ou aguardando aprovação não sincronizam. Somente bytes de arquivos novos ou com conteúdo alterado trafegam pelo SSH; um delta com journal atualiza o destino e faz rollback em cancelamento ou falha. Varredura, hashes e snapshots pesados rodam fora do renderer do terminal, e nenhuma árvore de projeto é consultada periodicamente.
 - Usar um layout compacto inspirado no Herdr: a lista de agentes aparece primeiro na sidebar, seguida pelos terminais numerados em duas linhas. Um shell aguardando mostra `○ Ocioso`; `● Executando` aparece apenas enquanto há uma ferramenta ou comando em primeiro plano. A segunda linha mostra diretório, comando ou código de saída e o backend `native`/`tmux`; referências externas somente para leitura mostram seu TTY. A seção ativa recebe uma barra de destaque. Os terminais ocupam toda a área restante até os cantos, e divisões usam apenas um separador.
-- Novos terminais abrem em **Tuiminais**. `[C]` / `[Shift+H]` pergunta se a divisão deve iniciar um novo shell ou usar o terminal de um agente em execução; mover o agente mantém seu processo ativo. Renomeie terminais quando precisar. Clique no cabeçalho de uma pasta, ou destaque-o com `[↑/↓]` / `[J/K]` e pressione `[Enter]`, para recolher ou expandir seus terminais. Esse estado e a posição reservada das sessões tmux são salvos por projeto fora da pasta do projeto e restaurados na próxima abertura. Somente pastas reservadas não vazias aparecem. A pasta **tmux** contém painéis externos que podem ser espelhados; **Outros** lista terminais POSIX fora do tmux com comando em primeiro plano, estado, diretório e TTY como referências somente para leitura. Agentes externos reconhecidos aparecem em **Agentes** com atividade desconhecida, pois o Tuiminal não consegue inspecionar sua tela. Terminais divididos mantêm os dois itens de terminal em duas linhas, cada um clicável ao lado de um separador vertical.
+- Novos terminais abrem em **Tuiminais**. `[C]` / `[Shift+H]` pergunta se a divisão deve iniciar um novo shell ou usar o terminal de um agente em execução; mover o agente mantém seu processo ativo. Renomeie terminais quando precisar. Clique no cabeçalho de uma pasta, ou destaque-o com `[↑/↓]` / `[J/K]` e pressione `[Enter]`, para recolher ou expandir seus terminais. Esse estado e a posição reservada das sessões tmux são salvos por projeto fora da pasta do projeto e restaurados na próxima abertura. Somente pastas reservadas não vazias aparecem. O espelho fecha automaticamente quando o processo de origem encerra ou o painel é removido no tmux. A pasta **tmux** contém painéis externos que podem ser espelhados; **Outros** lista terminais POSIX fora do tmux com comando em primeiro plano, estado, diretório e TTY como referências somente para leitura. Agentes externos reconhecidos aparecem em **Agentes** com atividade desconhecida, pois o Tuiminal não consegue inspecionar sua tela. Terminais divididos mantêm os dois itens de terminal em duas linhas, cada um clicável ao lado de um separador vertical.
 - Os modais de sincronização identificam a origem SSH e o destino local, diferenciam as mudanças por cor e mantêm a confirmação e o cancelamento visíveis em terminais menores. Role os detalhes com `[↑/↓]`; a paginação fica separada da confirmação.
 - O seletor de ambiente mantém Local acima de uma lista SSH rolável, marca o destino em uso e adapta as linhas e o rodapé a terminais menores. Clique em um ambiente ou use as setas e `[Enter]`; `[Esc]` volta aos projetos.
 - Os nomes dos terminais acompanham a ferramenta em execução automaticamente: `zsh` → `lazygit` → `zsh`. Agentes reconhecidos mostram o nome do CLI, como `codex`, mesmo quando o runtime informa `MainThread` ou `node`. Isso também funciona nos espelhos tmux. Nomes definidos manualmente pela ação `[E]` da Master Key permanecem fixos, inclusive após reiniciar.
 - Acompanhar agentes reconhecidos exclusivamente em **Agentes**, separados entre **Local • term** para agentes observados por terminais nativos, tmux ou externos, **Local • localhost** para sessões integradas locais e **Remoto • perfil** para sessões integradas via SSH. Os agentes de terminal aparecem primeiro, com um loader animado enquanto trabalham. As linhas integradas de Codex, Claude Code e OpenCode ganham uma linha adicional para atividade de código, comando, plano e ferramenta; o ícone atual pulsa conforme os eventos públicos correspondentes. Os ícones compatíveis `{}`, `>_`, `txt` e `●` são sempre usados, sem exigir uma fonte modificada. Quando um agente integrado está parado, o estado da primeira linha o representa e todos os ícones de atividade permanecem inativos. **Terminais** mostra os demais terminais. As pastas e divisões originais são preservadas, e o terminal volta para Terminais quando o agente encerra. Com a Master Key aberta, os primeiros nove agentes e terminais visíveis mostram teclas sequenciais `[1]`, `[2]`, … `[9]` na ordem da sidebar; digite uma delas para ativá-lo.
-- Abra abaixo do terminal o histórico de mensagens enviadas de uma sessão integrada do Codex, Claude Code ou OpenCode com a Master Key seguida de `[S]`. As colunas seguem a ordem tempo decorrido, status, mensagem, imagem, áudio, skill e modelo. O status combina a duração do turno com `✓` para conclusão, `×` para falha ou interrupção e `…` durante a execução, como `18m ✓`. Imagem, áudio e skill mostram `✓` somente quando aquela entrada foi enviada. A configuração do modelo aparece quando o provedor a publica e, caso contrário, mostra `—`. Use `[J/K]`, `[↑/↓]` ou o mouse para selecionar uma linha e `[Enter]` para abrir os detalhes. O detalhe expandido usa metade da coluna do terminal e preenche essa área com cards de mensagem, resposta, atividade e alterações adaptados ao tema. Ele oferece `[M]` mensagem, `[R]` resposta final e outros textos públicos do agente, `[A]` atividade pública completa e `[D]` alterações daquele turno. A tela de alterações separa o patch específico do prompt em blocos por arquivo, cada um com caminho visível, tipo da mudança, estatísticas, syntax highlighting, gutter com números de linha e fundos para adições e remoções; patches antigos incompletos usam linhas coloridas em vez de uma prévia vazia. `[Esc]` volta sucessivamente de seção, detalhe, lista e terminal; `[X]` fecha o painel. No Codex, o histórico vem das entradas e eventos públicos do app-server; no Claude local e foreground, vem dos hooks públicos configurados por execução, enquanto sessões remotas persistentes não preenchem o histórico detalhado; no OpenCode, vem das APIs públicas de mensagens e diffs. O histórico de hooks do Claude cobre os prompts observados na execução atual do Tuiminal; Codex e OpenCode podem reidratar turnos públicos anteriores. Conteúdo de raciocínio privado nunca é mostrado. A visualização em memória é limpa ao reiniciar ou fechar até que o provedor possa carregá-la novamente. Com o Live Diff aberto, ele continua ocupando toda a altura à direita.
+- Abra abaixo do terminal o histórico de mensagens enviadas de uma sessão integrada do Codex, Claude Code ou OpenCode com a Master Key seguida de `[S]`. As colunas seguem a ordem tempo decorrido, status, mensagem, imagem, áudio, skill e modelo. O status combina a duração do turno com `✓` para conclusão, `×` para falha ou interrupção e `…` durante a execução, como `18m ✓`. Imagem, áudio e skill mostram `✓` somente quando aquela entrada foi enviada. A configuração do modelo aparece quando o provedor a publica e, caso contrário, mostra `—`. Use `[J/K]`, `[↑/↓]` ou o mouse para selecionar uma linha e `[Enter]` para abrir os detalhes. O detalhe expandido usa metade da coluna do terminal e preenche essa área com cards de mensagem, resposta, atividade e alterações adaptados ao tema. Ele oferece `[M]` mensagem, `[R]` resposta final e outros textos públicos do agente, `[A]` atividade pública completa e `[D]` alterações daquele turno. A tela de alterações separa o patch específico do prompt em blocos por arquivo, cada um com caminho visível, tipo da mudança, estatísticas, syntax highlighting, gutter com números de linha e fundos para adições e remoções; patches antigos incompletos usam linhas coloridas em vez de uma prévia vazia. `[Esc]` volta sucessivamente de seção, detalhe, lista e terminal; `[X]` fecha o painel. No Codex, o histórico vem das entradas e eventos públicos do app-server; no Claude local e foreground, vem dos hooks públicos configurados por execução, enquanto sessões remotas persistentes não preenchem o histórico detalhado; no OpenCode, vem das APIs públicas de mensagens e diffs. O histórico de hooks do Claude cobre os prompts observados na execução atual do Tuiminal; Codex e OpenCode podem reidratar turnos públicos anteriores. Conteúdo de raciocínio privado nunca é mostrado. A visualização em memória é limpa ao reiniciar manualmente ou fechar até que o provedor possa carregá-la novamente; a recuperação automática da conexão a mantém enquanto reabre a conversa. Com o Live Diff aberto, ele continua ocupando toda a altura à direita.
 - Em uma divisão com dois terminais de agentes integrados, cada terminal pode manter seu próprio histórico de mensagens enviadas aberto; abrir ou fechar um não substitui o outro.
 - Abra e foque o **Live Diff** para um agente reconhecido com a Master Key seguida de `[D]`; use o mesmo atalho novamente para restaurar o foco e pressione `[X]` enquanto estiver focado para fechá-lo. Ele usa o painel existente do agente e mostra o patch Git completo ao lado do terminal. O painel mantém a largura catorze colunas menor que sua divisão habitual; ao focar o código, só a prévia se alarga em 30 colunas, enquanto **Arquivos** e **Info** mantêm suas larguras. As linhas longas do diff não quebram até você focar o código com `[Enter]`; então passam a quebrar. No código, `[J/K]` ou `[↑/↓]` rolam uma linha, `[H/L]` ou `[←/→]` rolam meia página, e `[Esc]` volta à lista e ao acompanhamento automático. As linhas identificam alterações **New**, **Edit**, **Delete**, **Rename**, **Copy** e **Type**. Quando uma rodada de consulta detecta mudanças em um ou vários arquivos, cada linha afetada recebe um fundo azul que volta gradualmente ao normal em dois segundos. Na lista, `[J/K]` seleciona arquivos e `[H/L]` ou `[←/→]` destaca um projeto. `[N]` mostra ou oculta os arquivos desse projeto; o fundo vivo indica visível, e o fundo opaco indica oculto. O resumo de Info mostra o nome da pasta do último projeto alterado à direita dos totais, na mesma linha; o cabeçalho do Live Diff mostra `Show auto: true/false`. As caixas de Arquivos e Info não têm títulos. **Observando** lista os projetos como `/nome-da-pasta`, com fundos separados e linhas de continuação equilibradas e alinhadas à esquerda quando necessário. O Git continua sendo consultado para projetos ocultos. Em sessões locais, pressione `[A]` na navegação do Live Diff ou clique em **Adicionar projeto** junto dos outros atalhos para abrir um seletor pesquisável de projetos Git próximos; worktrees relacionados são descobertos automaticamente. Em uma sessão remota de agente integrado, o cabeçalho identifica o perfil e um canal SSH persistente lê o diretório remoto selecionado e seus worktrees relacionados; o seletor de projetos locais não aparece. A prévia acompanha o arquivo visível mais recente e o último hunk alterado; selecionar um arquivo mais antigo pausa esse acompanhamento. `[Esc]` na lista devolve o foco ao terminal. O último estado permanece após o agente sair até o painel ser fechado.
 - Em uma seção com dois terminais divididos, cada agente reconhecido pode manter seu próprio Live Diff aberto; abrir ou fechar o segundo não substitui o primeiro. O Live Diff normalmente usa cerca de metade do espaço do terminal selecionado, mantendo a outra metade e o terminal irmão visíveis. O diff empilhado usa toda a largura do pane, sem a reserva de catorze colunas do layout lado a lado. Ele cobre o espaço selecionado somente em layouts muito pequenos. Os dois processos permanecem montados, e `[Esc]` ou `[X]` restaura o terminal sem reiniciar nenhum deles.
@@ -699,29 +714,48 @@ plano com o backend nativo.
 
 Com o Term Agents ativo, abra `[,]` → **Sons dos agentes** para escolher um som para perguntas/aprovações, tarefas concluídas e erros. `[1/2/3]` seleciona o evento, `[H/L]` ou `[←/→]` troca o som e `[P]` permite ouvi-lo; todos os controles também aceitam o mouse. Cada evento tem a opção **Sem som**, e as escolhas são salvas automaticamente. Sete gravações da Kenney sob CC0 acompanham o aplicativo para reprodução offline. O macOS usa `afplay`, o Windows usa SoundPlayer pelo PowerShell e o Linux tenta `pw-play`, `paplay` e `aplay`, conforme disponíveis. O som toca no computador onde o Tuiminal está executando; executar todo o aplicativo via SSH não encaminha o áudio ao seu computador.
 
+No Term Agents, abra `[,]` → **Voz (TTS)** para salvar preferências independentes para perguntas/aprovações e conclusão, ambas desativadas por padrão. Escolha entre os mecanismos disponíveis eSpeak NG, macOS `say` e Microsoft SAPI 5 detectados no computador onde o Tuiminal está executando. Os mecanismos disponíveis mostram os atrasos estimados: eSpeak NG **5–50 ms**, macOS `say` **50–200 ms** e Microsoft SAPI 5 **50–300 ms**. Pressione `[Enter]` para entrar no formulário e use `[↑/↓]` ou `[Tab]`/`[Shift+Tab]` para percorrer Eventos, Mecanismos de voz e Testar voz. `[Enter]` ativa o controle destacado; `[Espaço]` também alterna as opções de eventos. Selecione o campo de texto e pressione `[Enter]` para editar; `[Enter]` no campo testa a voz, enquanto Tab sai da edição. **Testar voz**, **Parar** e **Detectar novamente** são botões navegáveis. `[Esc]` sai da edição, depois volta às categorias e então fecha as configurações. Controles desabilitados são pulados e a rolagem acompanha a seleção. Os controles também aceitam o mouse. O eSpeak NG acompanha o idioma ativo do Tuiminal e usa `-s 150 -p 50 -a 100 -g 3` em cada fala. No macOS, o `say` acompanha o idioma do Tuiminal: inglês → Daniel, espanhol → Paulina, japonês → Kyoko, chinês simplificado → Tingting, coreano → Yuna, russo → Milena e português brasileiro → Luciana, todos com `-r 200`. Os eventos ativados leem respostas finais, perguntas e pedidos de aprovação dos agentes integrados, começando pela cor, por exemplo “Azul claro falando: …”. A voz acompanha o idioma ativo, organiza os agentes em fila sem sobreposição e não repete mensagens do histórico ao retomar sessões. Desativar um evento ou fechar sua sessão cancela a fala; o teste manual continua disponível.
+
+Role o formulário de voz com a roda do mouse ou com `[PgUp/PgDn]` fora da edição.
+
+Para usar seu próprio TTS, selecione **Personalizado (Bash)** e salve o nome de uma função definida no `~/.bashrc`. Por exemplo:
+
+```bash
+ex() {
+  node "$HOME/scripts/manga.js" "$@"
+}
+```
+
+Digite `ex` e pressione `[Enter]`. O Tuiminal passa o texto como um único argumento. Seu script usa as credenciais do Bash e toca o áudio antes de retornar. A função roda com suas permissões normais, então use uma função de confiança. No Windows, defina a função no Git Bash.
+
 Em `[,]` → **Terminal**, escolha a **Master Key** (padrão `[Ctrl+B]`). Ao pressioná-la,
 abre um modal central com as ações em lista vertical e duas linhas por item: atalho
-entre colchetes e nome, seguidos de uma descrição curta. O lado de Agentes tem abas
-**Global**, **Codex**, **Claude** e **OpenCode**, ordenadas pelo horário real da última
-interação. Global equilibra até sete conversas locais e sete do remoto ativo por provedor;
+entre colchetes e nome, seguidos de uma descrição curta, com uma linha em branco
+entre os itens. O lado de Agentes tem abas
+**Todos**, **Codex**, **Claude** e **OpenCode** sob **Retomar conversa**, ordenadas pelo horário real da última
+interação. Todos equilibra até sete conversas locais e sete do remoto ativo por provedor;
 uma aba de provedor começa com até 12 de cada origem e carrega mais 12 de cada origem
 disponível ao chegar ao fim da lista, com limite de 120 por origem. As linhas em cache
 continuam visíveis enquanto um loader informa cada atualização em segundo plano. As listas
-vêm das superfícies públicas dos provedores e do índice limitado de retomada do Claude mantido pelo Tuiminal. Cada conversa tem uma tag colorida de origem **Local** ou
-**Remoto**, com fundo próprio. Seu item de três linhas mostra primeiro nome e estado,
-depois o resumo na cor normal do tema e, na terceira linha, origem, nome do projeto e
-branch Git; os itens remotos mantêm o nome do perfil ao lado da tag. O título da tarefa
-tem um fundo elevado discreto, com uma reta horizontal até o estado alinhado à direita.
-Um `└` diretamente abaixo do marcador de estado introduz o resumo. Três células `▌`
-discretas marcam cada item, alternam entre duas cores e usam o destaque mais vivo do
-Terminal na seleção. Os menus de ações da Master Key e do Git `[?]` não exibem rodapés
+vêm das superfícies públicas dos provedores e do índice limitado de retomada do Claude mantido pelo Tuiminal.
+Cada conversa tem três linhas alinhadas: título em destaque com tempo decorrido ou estado à direita;
+três tags separadas para provedor, projeto e **Local** ou **Remoto: perfil**; depois a prévia da mensagem.
+As tags têm fundos adaptados ao tema e espaçamento; Local e Remoto usam cores distintas.
+Provedor e projeto ficam à esquerda, com as cores de marca compartilhadas do provedor;
+Local ou Remoto fica alinhado à direita.
+Uma linha em branco separa as conversas. A prévia usa texto discreto. Um `▸` e o fundo destacado identificam a conversa
+selecionada. Conversas ociosas mostram o tempo decorrido, como **há 2 min**.
+A branch Git e até três linhas da **Última resposta** da conversa selecionada aparecem
+no painel de detalhes abaixo da lista. Os menus de ações da Master Key e do Git `[?]` não exibem rodapés
 de instruções, deixando mais espaço para as listas. Pressione uma
 tecla de ação ou clique no controle; selecione uma conversa para retomá-la na interface
 oficial do respectivo provedor em uma nova seção. Pressione `[/]` para focar o filtro de ações e
 conversas. Ao digitar, a busca inclui conversas além das recentes exibidas inicialmente e
-carrega automaticamente mais páginas do provedor selecionado, ou de todos na aba Global,
+carrega automaticamente mais páginas do provedor selecionado, ou de todos na aba Todos,
 até 120 conversas por provedor e origem. Os resultados aparecem conforme as páginas chegam;
 limpar o filtro restaura a lista de recentes e interrompe a solicitação de novas páginas.
+Buscas explícitas mostram imediatamente as conversas locais do Claude já conhecidas e dão
+até três segundos à descoberta de sessões em segundo plano; uma falha mantém essas conversas disponíveis para retomada.
 `[←/→]` ou `[H/L]` alterna entre Ações e Agentes; dentro de Agentes,
 `[Z←] [→V]` troca a aba de provedor. `[C]` fica reservado para **Dividir lado**. `[Esc]`
 primeiro sai do filtro e depois fecha o modal, devolvendo o foco
@@ -754,6 +788,19 @@ Os marcadores da sidebar mostram um loader animado enquanto o agente trabalha, `
 concluído e ainda não visto, `○` ocioso e `?` desconhecido. A lista separada de
 **Agentes** mostra todos os agentes em execução sob **Local • term** ou **Local • localhost**, com estado alinhado à direita e
 uma linha abaixo para o título da tarefa somente quando ele estiver disponível.
+Cada agente mantém sua própria cor nos estados ativos e ociosos e nos indicadores de atividade
+que piscam. O texto dos estados coloridos ganha um fundo preto ou branco para melhorar
+o contraste, inclusive quando ocioso. Os espaços antes e entre as tags da faixa
+usam a cor do agente, preservando os fundos das tags, botões e chat. Fechar um agente
+libera sua cor para o próximo, sem mudar as cores dos demais.
+Quando há uma pergunta ou aprovação pendente, o item do agente na lateral pulsa com
+uma versão bem apagada de sua cor, clareando e escurecendo suavemente: três ciclos
+de 200 ms, seguidos de ciclos de 1.200 ms até a resposta ou um novo prompt.
+Isso inclui o agente selecionado e perguntas assíncronas
+do Codex enquanto ele continua trabalhando.
+O status mostra **Aguardando** até a resposta ou um novo prompt e depois volta à atividade atual.
+Quando o turno do Codex termina, a pulsação para e a linha mostra o estado resultante,
+mesmo que a pergunta tenha ficado sem resposta.
 O título da tarefa usa a cor de foco própria de cada paleta. Títulos longos rolam
 horizontalmente, pausando dois segundos no início e um segundo no final antes de
 voltar imediatamente ao início. Em telas baixas, linhas compactas mantêm os agentes
@@ -777,8 +824,10 @@ o próprio. O texto é sanitizado e limitado a 160 grafemas; mensagens posterior
 preservam o título gerado.
 Screen-observed Codex agents also recognize elapsed-time activity rows with a
 clipped interrupt hint in narrow panes, so new work replaces the completed status.
-Integrated Codex leaves the completed state when its public runtime status becomes
-active again, even if the turn-start notification is unavailable.
+O Codex integrado sai do estado concluído quando o estado público volta a indicar
+atividade ou a conversa selecionada publica atividade de um novo turno.
+O OpenCode integrado consulta o estado da sessão selecionada quando sua TUI troca
+de conversa e preserva a atividade mais recente diante de uma resposta de estado antiga.
 Integrated Codex uses the public conversation name, falling back to the first prompt
 while unnamed. Resuming the same conversation preserves its known name, and later
 prompts never replace it. Hidden Codex title-generation threads cannot replace the
@@ -817,6 +866,10 @@ adicionais são salvas nas configurações. Quando o tmux está disponível, os 
 criados pelo Tuiminal são janelas persistentes na sessão compartilhada `tuiminal` e
 voltam para **Tuiminais** quando o aplicativo é reaberto. Fechar o Tuiminal desconecta
 apenas seus clientes temporários; `[X]` encerra somente a janela selecionada.
+Com terminais ativos, Master Key e depois `[Q]` abre uma confirmação com **Sim** e
+**Não**. `[Enter]` ou **Sim** fecha o Tuiminal; **Não**, `[Esc]` ou `[Ctrl+C]` retorna
+ao terminal sem encerrá-lo. Os servidores locais do Codex e seus processos filhos
+são encerrados antes da saída para permitir reabrir a conversa.
 Terminais nativos encerram junto com o aplicativo, e sessões tmux externas são apenas
 desconectadas. A identificação de agentes acompanha cada painel espelhado, inclusive
 em janelas com vários agentes.
@@ -854,8 +907,20 @@ Na primeira abertura interativa, o Tuiminal cria `config.yml`, `database.yml`,
 `git.yml`, `runner.yml`, `http.yml` e `terminal.yml` em
 `$XDG_CONFIG_HOME/tuiminal` (ou `~/.config/tuiminal`). Os arquivos vêm preenchidos
 com os atalhos padrão, agrupados pela tela ou diálogo responsável por eles.
-Edite uma combinação para mudar a tecla, use `null` ou `[]` para desativá-la e
-reinicie o Tuiminal para aplicar. As dicas da interface acompanham a configuração.
+As entradas identificam a ação, como `toggleCompare: [c]` ou
+`focusSearch: ["/"]`, em vez da tecla antiga. Edite o valor para mudar as teclas,
+use `null` ou `[]` para desativar e reinicie o Tuiminal para aplicar.
+As dicas da interface acompanham a configuração.
+
+Os controles compartilhados são configurados uma única vez em `shortcuts.common`
+no `config.yml`: busca `[/]`, paleta de ações `[?]`, abas principais `[A/F]`, abas
+internas `[Z/V]`, seletor de painel `[M]`, navegação `[↑/K]` / `[↓/J]` / `[←/H]` /
+`[→/L]`, salvar `[Ctrl+S]`, maximizar `[F10]` e paginação `[PageUp/PageDown]`.
+As teclas são iguais em todas as telas que têm esses controles; os arquivos das
+ferramentas não podem substituí-las. As letras do Vim continuam sendo texto nos
+editores, e outras ações que usam essas teclas mantêm suas próprias configurações.
+O [guia de configuração](docs/configuration.md#global-shortcuts) lista os nomes
+das ações e seus valores padrão.
 
 Use `tuiminal --config ~/meu-tuiminal/config.yml` para escolher o arquivo
 principal, ou defina `TUIMINAL_CONFIG` com seu caminho. `--config` tem prioridade;
@@ -864,7 +929,11 @@ Essa seleção não move conexões, sessões ou preferências existentes.
 
 O `config.yml` também permite escolher uma paleta e substituir cores individuais.
 Atualizações acrescentam opções novas preservando valores personalizados,
-atalhos desativados e comentários. Arquivos inválidos geram um aviso na abertura
+atalhos desativados e comentários. YAMLs antigos baseados em teclas são migrados
+automaticamente para nomes de ações; migrações ambíguas preservam o arquivo e
+informam as entradas conflitantes. Personalizações antigas dos atalhos comuns
+geram um aviso indicando a ação global; os outros atalhos locais continuam
+ativos e o arquivo original é preservado. Arquivos inválidos geram um aviso na abertura
 com o arquivo e o problema; seus valores padrão são usados sem sobrescrevê-los.
 Veja [Configuração YAML](docs/configuration.md) para o formato, exemplos, regras
 de contexto e prioridade dos temas.

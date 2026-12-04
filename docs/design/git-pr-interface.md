@@ -71,7 +71,7 @@ Tuiminal's own criteria follow.
 | --- | --- |
 | Horizontal sections | Place them inside Git → `[2] PR`, without a permanent repository sidebar. |
 | Row-based main table | Offer one-/two-line density and responsive columns. |
-| Right/bottom preview | Add a single-pane mode when two useful panes cannot fit. |
+| Right/bottom preview | Stack the list above the preview whenever side-by-side panes do not fit. |
 | Overview, Checks, Activity | Localize labels and add Commits and Files. |
 | GitHub query filters | Add visual section editing and saving. |
 | Familiar action shortcuts | Keep `[H/L]` for pane focus and `[A←]`/`[F→]` for sections. |
@@ -175,7 +175,7 @@ Description…                     Reviewers and code owners…
 ───────────────────────────────────────────────────────────────
 ```
 
-### 4.3. Narrow/short terminal — one pane at a time
+### 4.3. Narrow/short terminal — stacked panes
 
 ```text
 LOCAL · …/project
@@ -187,13 +187,20 @@ PULL REQUESTS [?] Actions
 [/] review-requested:@me
 ▶ #142 Fix cache
   team/api · @ana · CI failed
-  #87 Adjust navigation
-  team/web · @rui · approved
+────────────────────────────────────────
+team/api #142
+Fix cache
+OPEN · main ← fix/cache · 9ab13cd
+Overview Checks Activity Commits Files
+[O] Open [Y] Copy number [Shift+Y] URL
+[D] Diff [W] Watch CI
+Description…
 ```
 
-Opening preview replaces only list content; `[Esc]`/`[H/←]` returns to the same row
-and offset. Git sections stay accessible. At extreme widths, hide unfocused query
-text while retaining the search action and filter state.
+Both panes remain mounted and visible. `[L/→]` focuses the preview;
+`[Esc]`/`[H/←]` returns focus to the same list row and offset. The list receives
+one third of the available panel height and the preview receives two thirds.
+Each pane scrolls independently when its content exceeds the available height.
 
 ### 4.4. Preview tab content
 
@@ -212,9 +219,13 @@ shape and remain selectable, but never expose comment-only writes. Duplicated ti
 copies do not replace review state or Markdown. Keyboard selection scrolls the selected
 block into view; manual scrolling remains independent until selection changes.
 
-Only PR identity stays fixed; other content scrolls in the remaining area. Overflowing
-tabs use horizontal controls rather than clipped labels. `[Z←]`/`[V→]` cycles internal
-tabs; numbers belong to Diffs/PR/Issues/Inbox.
+Only PR identity stays fixed; the full title, state, branches, short SHA, tabs,
+actions and selected tab content scroll in the remaining area. Identity and metadata
+wrap at the pane's actual content width. Tabs and action buttons wrap onto additional
+rows, retaining complete labels and mouse targets. `[Z←]`/`[V→]` cycles internal tabs;
+numbers belong to Diffs/PR/Issues/Inbox.
+Commit rows grow when their metadata wraps. Keyboard selection reveals the selected
+activity, commit or file inside the preview, including in short stacked panes.
 
 ### 4.5. Diff
 
@@ -315,7 +326,7 @@ is pending do not dispatch more operations. Leaving via `[Esc]` or the back butt
 retires that instance: its result cannot close a later picker. Internal controls
 remain clickable. Leaving the UI does not cancel or undo an already-started Git operation.
 
-New profiles start with `My PRs`, `Review requested`, `All`, `Open`, and `Closed`.
+The default sections are `My PRs`, `Review requested`, `All`, `Open`, and `Closed`.
 State filters select non-archived PRs within the current scope; preset names remain
 English across all UI languages.
 
@@ -343,15 +354,34 @@ points**, not screenshot measurements or verified performance promises.
 
 | Usable area | Composition |
 | --- | --- |
-| List ≥80 columns, separator, and preview ≥48 fit | Right preview, initially about 45%, constrained by minimums. |
-| Side-by-side does not fit, but list ≥6 rows and preview ≥8 fit | Bottom preview, initially half the available height. |
-| Neither split satisfies minimums | Single pane with contextual return. |
-| Below 40×10 | Readable minimum state, without partly visible dangerous actions. |
+| Terminal ≥118 columns and ≥22 rows | Side-by-side list and preview. Normal order places the preview on the right. |
+| Otherwise, including widths below 76 columns | Stacked panes. Normal order places the preview below the list. |
+| Short stacked panes | Independent vertical scrolling; only PR identity stays fixed in the preview. |
 
-Subtract actual global chrome, framed borders and query; do not rely only
-on `terminal.width < N`. Recalculate after language changes. Placement follows terminal
-dimensions automatically. Legacy saved placement fields are retained for compatibility
-but do not affect the layout.
+Pane heights use the space remaining after global chrome, framed borders and query.
+Wrapping follows actual content width, including translated labels and configured
+shortcuts. Terminal dimensions select the layout. PR and Issues read these
+global preview preferences from `defaults.preview` in their respective YAML files.
+This example reserves half the stacked area for the preview. The default is two
+thirds in PR and half in Issues.
+
+```yaml
+defaults:
+  preview:
+    open: true
+    position: normal
+    mobilePosition: normal
+    widthRatio: 0.45
+    mobileHeightRatio: 0.5
+```
+
+- `position: inverted` puts the preview on the left in the side-by-side layout.
+  `widthRatio` assigns the preview 25–70% of the usable panel width.
+- `mobilePosition: inverted` puts the preview above the list in the stacked layout.
+  `mobileHeightRatio` assigns the preview 30–70% of the usable panel height.
+- With `open: false`, the list starts expanded. Select a row with the mouse or
+  use `[Enter]`/`[L]` to open the preview. Returning focus to the list hides it.
+  Issues retains its single-pane mode in very small terminals.
 
 Column priority: identity/title → state and CI/review → repository → author → changes
 → update/comments → assignees/base/labels. Multi-repository lists never omit the
@@ -488,13 +518,15 @@ invalidate it without freezing colors or mouse handlers.
 - [x] Compare character frames to references and record deliberate differences.
 
 Recorded evidence: `tests/tui/git-pr.test.tsx` exercises mouse navigation through
-Git tabs, sections, rows, preview tabs, and actions; side/stacked/single-pane layouts;
+Git tabs, sections, rows, preview tabs, and actions; side-by-side and stacked layouts;
 and a 44-case matrix of sizes, six languages, four palettes, and two chrome modes.
 Character-frame inspection is deterministic and independent of pixels or font.
+`tests/tui/git-pr-responsive.test.tsx` covers complete metadata, wrapped mouse targets
+in all supported languages, and mounted pane/selection preservation across resizes.
 
 Confirmed differences: Diffs/PR/Issues/Inbox belong to Tuiminal's Git tool; `[H/L]`
 moves focus, `[A←]`/`[F→]` switches sections; Commits and Files extend the three
-main preview tabs; a visual section manager and single-pane mode are available;
+main preview tabs; a visual section manager and stacked narrow panes are available;
 admin bypass and automatic branch deletion are absent.
 
 ### Local Diffs and Compare
@@ -506,10 +538,13 @@ are local installation assets, loaded on demand without downloads or writes to t
 opened project. Unified, split, inline, and partial-staging previews use the same
 registry and theme capture styles; unknown types retain plain text and diff colors.
 
-`[1] [C] Diffs` uses only an available local repository. The header shows
-project/branch and `[Ctrl+P]` selection; the shortcut opens the first tab of the same
-Git context shown by `[,]`. Changing this target does not change remote scope,
-which may include repositories without a local clone.
+`[1] [C] Diffs` opens the Git repository containing the Tuiminal launch directory.
+Outside a repository, it shows the launch path and offers **Choose project**.
+The header shows the project, branch, and `[Ctrl+P]` selection. Both project controls
+open the local Git settings also available through `[,]`. Choosing another project
+updates Diffs and Compare for the current Tuiminal session. A new launch reads its
+own directory, and legacy `git-diffs.json` profiles are ignored. GitHub scope is
+managed independently.
 The same row contains ahead/behind counts and `[?] Ações`, without the total-change
 or staged/unstaged counters. `[Ctrl+P]` stays centered in the row, with equal flexible
 areas for the truncated project/branch on the left and status/actions on the right.
@@ -683,13 +718,20 @@ Diffs remains offline and independent of remote context. Reading PRs does not re
 checkout; only explicit checkout can change the selected clone. [Issues](./git-issues-interface.md)
 and [Inbox](./git-inbox-interface.md) keep separate models, services, and state.
 
-- PR profiles use `$XDG_CONFIG_HOME/tuiminal/git-pr.yaml`, falling back to
-  `~/.config/tuiminal/git-pr.yaml`, with atomic `0600` writes. Preferences, selectors,
-  and local paths persist; remote bodies, drafts, and caches do not. Invalid
-  configuration produces an error without replacing the file with defaults.
-- Without an explicit profile, a recognized GitHub `origin` selects that repository;
+- PR `sections` and the selected repository `scope` are global across projects.
+  `$XDG_CONFIG_HOME/tuiminal/git-pr.yaml` uses atomic `0600` writes and falls back to
+  `~/.config/tuiminal/git-pr.yaml` when `XDG_CONFIG_HOME` is unset. Preferences,
+  sections, scope, and local clone paths persist. Remote bodies, drafts, and caches
+  are volatile. Invalid configuration produces an error and the file is preserved.
+- With `scope: null`, a recognized GitHub `origin` selects that repository;
   otherwise use authenticated account scope. An explicitly saved empty repository
-  list also means account scope, never GitHub-wide search.
+  list also means account scope. Inbox uses the configured PR host and its own
+  notification scope.
+- PR and Issues import legacy project profiles on read. They combine repositories
+  for the first profile's host and retain distinct customized sections. Conflicting
+  section IDs receive numeric suffixes. The first save writes the global format,
+  removes per-project preview placement, and preserves the original YAML in `.bak`.
+  Legacy global `position` values `auto`, `right`, and `bottom` use normal order.
 - Actions prepare exact host, account, repository, node ID, number, head SHA, and auth
   generation; reauthenticate, reread eligibility, confirm, execute once, and reconcile.
   Timeout, cancellation, incomplete stdin, output limits, or connection failures

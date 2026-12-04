@@ -1,16 +1,26 @@
 import { CliRenderEvents, type TerminalColors } from "@opentui/core"
 import { useRenderer } from "@opentui/react"
 import { useEffect, useState } from "react"
-import { hostTerminalPaletteSequence } from "../rendering/terminal-palette"
+import { DEFAULT_TERMINAL_BACKGROUND, hostTerminalPalette } from "../rendering/terminal-palette"
 
 /** One host-palette subscription serves every mounted terminal pane. */
 export function useTerminalPalette() {
   const renderer = useRenderer()
-  const [sequence, setSequence] = useState("")
+  const [palette, setPalette] = useState({
+    sequence: "",
+    backgroundColor: DEFAULT_TERMINAL_BACKGROUND,
+  })
   useEffect(() => {
     let mounted = true
     const applyPalette = (colors: TerminalColors) => {
-      if (mounted) setSequence(hostTerminalPaletteSequence(colors))
+      if (!mounted) return
+      setPalette((previous) => {
+        const next = hostTerminalPalette(colors, previous.backgroundColor)
+        return next.sequence === previous.sequence &&
+          next.backgroundColor === previous.backgroundColor
+          ? previous
+          : next
+      })
     }
     renderer.on(CliRenderEvents.PALETTE, applyPalette)
     void renderer
@@ -22,5 +32,5 @@ export function useTerminalPalette() {
       renderer.off(CliRenderEvents.PALETTE, applyPalette)
     }
   }, [renderer])
-  return sequence
+  return palette
 }

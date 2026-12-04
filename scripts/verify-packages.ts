@@ -74,6 +74,20 @@ try {
       ],
     ),
   )
+  // npm ignores Bun's patches. Install the patched SDK from the same workspace that built the tarballs.
+  const postmanCollection = join(workspaceRoot, "node_modules", "postman-collection")
+  const collectionManifest = JSON.parse(
+    readFileSync(join(postmanCollection, "package.json"), "utf8"),
+  )
+  const collection = parseNpmPackResult(
+    await run(
+      npm,
+      ["pack", "--json", "--ignore-scripts", "--pack-destination", temporaryRoot],
+      postmanCollection,
+    ),
+    collectionManifest,
+  )
+  dependencies[collection.name] = `file:${join(temporaryRoot, collection.filename)}`
   writeFileSync(
     join(installation, "package.json"),
     JSON.stringify({
@@ -96,6 +110,8 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { realpathSync, readFileSync } from "node:fs";
 const hostRequire = createRequire(import.meta.url);
+const sandboxRequire = createRequire(hostRequire.resolve("postman-sandbox/package.json"));
+assert.equal(realpathSync(sandboxRequire.resolve("postman-collection")), realpathSync(hostRequire.resolve("postman-collection")));
 const theme = await import("@xupon/tuiminal-core/settings/theme");
 theme.initializeUiSettings();
 const { atomicWriteFileSync, AtomicFileConflictError } = await import("@xupon/tuiminal-core/storage/atomic-file");

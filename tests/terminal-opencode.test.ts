@@ -34,6 +34,7 @@ import {
   hydratedOpenCodeState,
   listOpenCodeSessions,
   openCodeSessionMessages,
+  openCodeStatusState,
 } from "../packages/feature-terminal/src/services/opencode-hydration"
 import { OpenCodeObserver } from "../packages/feature-terminal/src/services/opencode-observer"
 import {
@@ -496,16 +497,87 @@ describe("OpenCode public protocol projection", () => {
     }
   })
 
+  test("an idle snapshot cannot complete a turn that started during hydration", async () => {
+    const firstRead = Promise.withResolvers<void>()
+    const releaseMessages = Promise.withResolvers<void>()
+    const hydrated = Promise.withResolvers<string>()
+    let statusRequests = 0
+    const directory = "/workspace/project"
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(request) {
+        switch (new URL(request.url).pathname) {
+          case "/api/session/active":
+            statusRequests += 1
+            return Response.json({
+              data: { ses_one: { type: statusRequests === 1 ? "idle" : "running" } },
+            })
+          case "/api/session/ses_one/message":
+            firstRead.resolve()
+            await releaseMessages.promise
+            return Response.json([
+              {
+                info: { id: "old", role: "user" },
+                parts: [{ type: "text", text: "Earlier task" }],
+              },
+              {
+                info: { id: "answer", role: "assistant", parentID: "old", time: { completed: 42 } },
+                parts: [],
+              },
+            ])
+          default:
+            return new Response(null, { status: 404 })
+        }
+      },
+    })
+    const observer = new OpenCodeObserver(
+      server.url.toString(),
+      directory,
+      undefined,
+      {
+        onActivity() {},
+        onState() {},
+        onTitle() {},
+        onUserMessageHistory() {},
+        onError: hydrated.reject,
+        onHydrated(value) {
+          hydrated.resolve(value.state)
+        },
+      },
+      "v2",
+    )
+    try {
+      observer.observeEvent({
+        type: "session.created",
+        data: { sessionID: "ses_one", title: "Task", location: { directory } },
+      })
+      await firstRead.promise
+      observer.observeEvent({
+        type: "session.execution.started",
+        data: { sessionID: "ses_one" },
+      })
+      releaseMessages.resolve()
+      expect(await hydrated.promise).toBe("working")
+    } finally {
+      releaseMessages.resolve()
+      observer.stop()
+      server.stop(true)
+    }
+  })
+
   test("does not reopen a settled execution from a lagging active snapshot", async () => {
     const states: string[] = []
     let activeRequests = 0
+    let status = "running"
+    let refreshed: ReturnType<typeof Promise.withResolvers<string>> | undefined
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
       fetch(request) {
         if (new URL(request.url).pathname === "/api/session/active") {
           activeRequests += 1
-          return Response.json({ data: { ses_one: { type: "running" } } })
+          return Response.json({ data: { ses_one: { type: status } } })
         }
         return new Response(null, { status: 403 })
       },
@@ -522,6 +594,9 @@ describe("OpenCode public protocol projection", () => {
         onError() {},
         onSessionUpdated(value) {
           states.push(value.state)
+        },
+        onHydrated(value) {
+          refreshed?.resolve(value.state)
         },
       },
       "v2",
@@ -559,6 +634,18 @@ describe("OpenCode public protocol projection", () => {
 
       expect(states).toContain("done")
       expect(states.at(-1)).toBe("idle")
+
+      // An explicit idle read confirms the end of the old execution. Reopening
+      // this conversation can then detect new work even without a live event.
+      for (const [nextStatus, expected] of [
+        ["idle", "idle"],
+        ["running", "working"],
+      ] as const) {
+        status = nextStatus
+        refreshed = Promise.withResolvers<string>()
+        expect(observer.setActiveSession("ses_one")).toBe(true)
+        expect(await refreshed.promise).toBe(expected)
+      }
     } finally {
       observer.stop()
       server.stop(true)
@@ -695,6 +782,7 @@ test("OpenCode v2 message pagination sends order only on the first page", async 
 test("OpenCode v2 active snapshot upgrades an initially idle session to working", () => {
   expect(hydratedOpenCodeState("idle", "working", false, undefined)).toBe("working")
   expect(hydratedOpenCodeState("done", "idle", false, undefined)).toBe("done")
+  expect(openCodeStatusState({ data: { ses_one: { type: "unrecognized" } } }, "ses_one")).toBeNull()
 })
 
 test("OpenCode TUI control reports only changed visible-session titles", () => {

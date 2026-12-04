@@ -1,4 +1,5 @@
 import { withShortcutContext } from "@xupon/tuiminal-core/keyboard/react"
+import { useQueryShortcuts } from "./use-query-shortcuts"
 import { useWorkspaceRepaint } from "@xupon/tuiminal-core/ui/workspace-repaint"
 import {
   databaseQueryBoxTargets,
@@ -12,8 +13,7 @@ import { useActionPalette } from "@xupon/tuiminal-core/ui/use-action-palette"
 import { databaseGridActions } from "../ui/database-grid-actions"
 import type { BoxRenderable, ScrollBoxRenderable, TextareaRenderable } from "@opentui/core"
 import { RenderableEvents, RGBA } from "@opentui/core"
-import { useTerminalDimensions } from "@opentui/react"
-import { useConfiguredKeyboard as useKeyboard } from "@xupon/tuiminal-core/keyboard/react"
+import { useKeyboard, useTerminalDimensions } from "@opentui/react"
 import { Button } from "@tuiparts/react/button"
 import { translateUi, truncateDisplay } from "@xupon/tuiminal-core/i18n/index"
 import {
@@ -1517,7 +1517,9 @@ function DatabaseQueryWorkspaceShortcuts({
     setWorkspaceMode((current) => toggleSqlWorkspaceMode(current, focusedPane))
   }, [editorMode])
 
-  useKeyboard((key) => {
+  const shortcuts = useQueryShortcuts(result, editorMode, editorRef, queryElementId)
+  useKeyboard((physicalKey) => {
+    const key = shortcuts.mapKey(physicalKey)
     if (key.defaultPrevented || boxSelection.blocked || boxSelection.open) return
 
     if (key.name === "escape" && suppressWorkspaceEscapeRef.current) {
@@ -1754,7 +1756,6 @@ function DatabaseQueryWorkspaceShortcuts({
   })
 
   const activeSavedQuery = savedQueries.find((query) => query.id === activeSavedQueryId) ?? null
-  const querySql = editorText
   const favoriteDirty = databaseSavedQueryIsDirty(activeSavedQuery, editorText)
   const queryHasMaskedValues = Boolean(
     result?.rows.some((row) => Object.values(row).some((value) => value === "<mascarado>")),
@@ -1768,13 +1769,11 @@ function DatabaseQueryWorkspaceShortcuts({
   const queryHeader = compactActions
     ? `◆ SQL${favoriteHeader}`
     : `${translateUi("◆ EDITOR SQL")} · ${databaseDriverLabel(connection.driver)}${favoriteHeader}`
-
   const resultSummary = queryResultSummary(result, compactActions, queryHasMaskedValues)
   const windowLoadingStatus = queryWindow.loadingDirection
     ? `${queryWindow.loadingFrame} ${queryWindowLoadingLabel(queryWindow.loadingDirection)}`
     : ""
-
-  return (
+  return shortcuts.render(
     <box
       ref={workspaceRef}
       id={queryElementId("workspace")}
@@ -1842,7 +1841,6 @@ function DatabaseQueryWorkspaceShortcuts({
             id={queryElementId("editor")}
             initialValue=""
             placeholder={queryPlaceholder(connection)}
-            keyBindings={[{ name: "a", ctrl: true, action: "submit" }]}
             onMouseDown={focusQueryEditor}
             onCursorChange={() => refreshAutocomplete(false)}
             onContentChange={() => {
@@ -1853,7 +1851,6 @@ function DatabaseQueryWorkspaceShortcuts({
               refreshAutocomplete(false)
               if (writeConfirmation) setWriteConfirmation(null)
             }}
-            onSubmit={() => void runQuery()}
             syntaxStyle={SQL_SYNTAX_STYLE}
             width="100%"
             height="100%"
@@ -1978,7 +1975,8 @@ function DatabaseQueryWorkspaceShortcuts({
           />
           {boxSelection.button}
           <InlineButton
-            label={
+            {...shortcuts.button(
+              busy ? "cancelQuery" : "runQuery",
               busy
                 ? compactActions
                   ? "[Ctrl+X] ×"
@@ -1989,26 +1987,27 @@ function DatabaseQueryWorkspaceShortcuts({
                     : "[Ctrl+A]"
                   : writeConfirmation
                     ? `[Ctrl+A] Confirmar ${writeConfirmation.command}`
-                    : "[Ctrl+A] Executar"
-            }
+                    : "[Ctrl+A] Executar",
+            )}
             accent={busy ? COLORS.danger : writeConfirmation ? COLORS.warning : COLORS.success}
             active={busy}
             onPress={() => (busy ? cancelQuery() : void runQuery())}
           />
           <InlineButton
-            label={compactActions ? "[L]" : "[L] Limpar"}
+            {...shortcuts.button("clearQuery", compactActions ? "[L]" : "[L] Limpar")}
             accent={COLORS.database}
             disabled={busy}
             onPress={clearQuery}
           />
           <InlineButton
-            label={
+            {...shortcuts.button(
+              "saveQuery",
               compactActions
                 ? `[Ctrl+S]${activeSavedQuery ? (favoriteDirty ? "●" : "★") : "+"}`
                 : activeSavedQuery
                   ? `[Ctrl+S] Atualizar favorita${favoriteDirty ? " ●" : ""}`
-                  : "[Ctrl+S] Salvar favorita"
-            }
+                  : "[Ctrl+S] Salvar favorita",
+            )}
             accent={COLORS.warning}
             disabled={busy}
             onPress={openSaveFavorite}
@@ -2143,7 +2142,7 @@ function DatabaseQueryWorkspaceShortcuts({
               />
               {!resultBatchRows.length ? (
                 <InlineButton
-                  label={compactActions ? "[Ctrl+A]+" : "[Ctrl+A] Criar"}
+                  {...shortcuts.button("newRow", compactActions ? "[Ctrl+A]+" : "[Ctrl+A] Criar")}
                   accent={COLORS.runner}
                   disabled={!resultTableCanWrite || writeBusy}
                   onPress={createQueryResultRow}
@@ -2208,11 +2207,12 @@ function DatabaseQueryWorkspaceShortcuts({
                 onPress={undoQueryResultChange}
               />
               <InlineButton
-                label={
+                {...shortcuts.button(
+                  "reviewChanges",
                   compactActions
                     ? `[Ctrl+S]${connectionStagedChangeCount}`
-                    : translateUi(`[Ctrl+S] Revisar ${connectionStagedChangeCount}`)
-                }
+                    : translateUi(`[Ctrl+S] Revisar ${connectionStagedChangeCount}`),
+                )}
                 accent={COLORS.success}
                 active={connectionStagedChangeCount > 0}
                 disabled={!connectionStagedChangeCount || writeBusy}
@@ -2463,7 +2463,7 @@ function DatabaseQueryWorkspaceShortcuts({
                 review: onOpenChangesReview,
               }),
               boxSelection.action,
-            ),
+            ).map(shortcuts.paletteAction),
           })
         : null}
       <DatabaseBatchExportModal
@@ -2485,14 +2485,14 @@ function DatabaseQueryWorkspaceShortcuts({
         connectionName={connection.name}
         availableWidth={availableWidth}
         queries={savedQueries}
-        defaultName={activeSavedQuery?.name ?? suggestedQueryName(querySql, selectedTable)}
-        sql={querySql}
+        defaultName={activeSavedQuery?.name ?? suggestedQueryName(editorText, selectedTable)}
+        sql={editorText}
         onClose={closeFavorites}
         onSave={saveFavorite}
         onLoad={loadFavorite}
         onDelete={deleteFavorite}
       />
-    </box>
+    </box>,
   )
 }
 

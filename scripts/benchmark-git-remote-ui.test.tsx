@@ -122,18 +122,14 @@ test("Git remote PR and Issue list, details, pagination, and refresh latency", a
     delete process.env.GITHUB_TOKEN
     updateUiSettings({ layout: "framed", language: "pt-BR" })
     const prConfig = loadPullRequestConfig().config
-    prConfig.profiles[projectRoot] = {
-      host: "github.com",
-      repositories: ["team/repo"],
-      sections: [{ id: "mine", title: "My PRs", query: "is:open author:@me" }],
-    }
+    prConfig.scope = { host: "github.com", repositories: ["team/repo"] }
+    prConfig.sections = [{ id: "mine", title: "My PRs", query: "is:open author:@me" }]
     savePullRequestConfig(prConfig)
     const issueConfig = loadIssueConfig().config
-    issueConfig.profiles[projectRoot] = {
-      host: "github.com",
-      repositories: ["team/repo"],
-      sections: [{ id: "created", title: "Benchmark Issues", query: "is:open author:@me" }],
-    }
+    issueConfig.scope = { host: "github.com", repositories: ["team/repo"] }
+    issueConfig.sections = [
+      { id: "created", title: "Benchmark Issues", query: "is:open author:@me" },
+    ]
     saveIssueConfig(issueConfig)
 
     const cases = (["pr", "issue"] as const).flatMap((kind) => [

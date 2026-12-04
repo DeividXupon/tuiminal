@@ -5,9 +5,9 @@ The @opentui/core entry covers its same-version platform-specific native package
 
 | Package | Version | Declared license | Repository |
 | --- | --- | --- | --- |
-| @faker-js/faker | 5.5.3 | MIT | http://github.com/Marak/Faker.js.git |
-| @hono/node-server | 1.19.17 | MIT | https://github.com/honojs/node-server.git |
-| @modelcontextprotocol/sdk | 1.31.0 | MIT | https://github.com/modelcontextprotocol/typescript-sdk.git |
+| @faker-js/faker | 10.6.0 | MIT | https://github.com/faker-js/faker.git |
+| @hono/node-server | 2.1.11 | MIT | https://github.com/honojs/node-server.git |
+| @modelcontextprotocol/sdk | 1.32.2 | MIT | https://github.com/modelcontextprotocol/typescript-sdk.git |
 | @opentui/core | 0.5.9 | MIT | https://github.com/anomalyco/opentui |
 | @opentui/react | 0.5.9 | MIT | https://github.com/anomalyco/opentui |
 | @tuiparts/core | 0.0.6 | MIT | https://github.com/tuiparts/tuiparts.git |
@@ -16,7 +16,7 @@ The @opentui/core entry covers its same-version platform-specific native package
 | ajv-formats | 3.0.1 | MIT | https://github.com/ajv-validator/ajv-formats.git |
 | ajv | 8.20.0 | MIT | ajv-validator/ajv |
 | ansi-regex | 6.3.0 | MIT | chalk/ansi-regex |
-| body-parser | 2.3.0 | MIT | expressjs/body-parser |
+| body-parser | 2.4.0 | MIT | expressjs/body-parser |
 | bun-ffi-structs | 0.3.1 | MIT | https://github.com/anomalyco/bun-ffi-structs.git |
 | bytes | 3.1.2 | MIT | visionmedia/bytes.js |
 | call-bind-apply-helpers | 1.0.2 | MIT | https://github.com/ljharb/call-bind-apply-helpers.git |
@@ -28,7 +28,7 @@ The @opentui/core entry covers its same-version platform-specific native package
 | cookie-signature | 1.2.2 | MIT | https://github.com/visionmedia/node-cookie-signature.git |
 | cookie | 0.7.2 | MIT | jshttp/cookie |
 | cors | 2.8.6 | MIT | expressjs/cors |
-| cross-spawn | 7.0.6 | MIT | git@github.com:moxystudio/node-cross-spawn.git |
+| cross-spawn | 7.1.2 | MIT | git@github.com:moxystudio/node-cross-spawn.git |
 | debug | 4.4.3 | MIT | git://github.com/debug-js/debug.git |
 | depd | 2.0.0 | MIT | dougwilson/nodejs-depd |
 | diff | 9.0.0 | BSD-3-Clause | https://github.com/kpdecker/jsdiff.git |
@@ -46,7 +46,7 @@ The @opentui/core entry covers its same-version platform-specific native package
 | express-rate-limit | 8.6.2 | MIT | https://github.com/express-rate-limit/express-rate-limit.git |
 | express | 5.2.1 | MIT | expressjs/express |
 | fast-deep-equal | 3.1.3 | MIT | https://github.com/epoberezkin/fast-deep-equal.git |
-| fast-uri | 3.1.8 | BSD-3-Clause | https://github.com/fastify/fast-uri.git |
+| fast-uri | 3.1.9 | BSD-3-Clause | https://github.com/fastify/fast-uri.git |
 | file-type | 3.9.0 | MIT | sindresorhus/file-type |
 | finalhandler | 2.1.1 | MIT | pillarjs/finalhandler |
 | flatted | 3.4.3 | ISC | https://github.com/WebReflection/flatted.git |
@@ -59,13 +59,13 @@ The @opentui/core entry covers its same-version platform-specific native package
 | gopd | 1.2.0 | MIT | https://github.com/ljharb/gopd.git |
 | has-symbols | 1.1.0 | MIT | git://github.com/inspect-js/has-symbols.git |
 | hasown | 2.0.4 | MIT | https://github.com/inspect-js/hasOwn.git |
-| hono | 4.13.7 | MIT | https://github.com/honojs/hono.git |
+| hono | 4.13.23 | MIT | https://github.com/honojs/hono.git |
 | http-errors | 2.0.1 | MIT | jshttp/http-errors |
 | http-reasons | 0.1.0 | Apache-2.0 | https://github.com/postmanlabs/http-reasons.git |
 | iconv-lite | 0.6.3 | MIT | git://github.com/ashtuchkin/iconv-lite.git |
 | iconv-lite | 0.7.3 | MIT | https://github.com/pillarjs/iconv-lite.git |
 | inherits | 2.0.4 | ISC | git://github.com/isaacs/inherits |
-| ip-address | 10.7.3 | MIT | https://github.com/beaugunderson/ip-address.git |
+| ip-address | 10.7.7 | MIT | https://github.com/beaugunderson/ip-address.git |
 | ipaddr.js | 1.9.1 | MIT | git://github.com/whitequark/ipaddr.js |
 | is-promise | 4.0.0 | MIT | https://github.com/then/is-promise.git |
 | isexe | 2.0.0 | ISC | https://github.com/isaacs/isexe.git |
@@ -73,7 +73,6 @@ The @opentui/core entry covers its same-version platform-specific native package
 | json-schema-traverse | 1.0.0 | MIT | https://github.com/epoberezkin/json-schema-traverse.git |
 | json-schema-typed | 8.0.2 | BSD-2-Clause | https://github.com/RemyRylan/json-schema-typed.git |
 | liquid-json | 0.3.1 | Apache-2.0 | https://github.com/postmanlabs/liquid-json.git |
-| lodash | 4.17.23 | MIT | lodash/lodash |
 | lodash | 4.18.1 | MIT | lodash/lodash |
 | marked | 17.0.1 | MIT | git://github.com/markedjs/marked.git |
 | math-intrinsics | 1.1.0 | MIT | https://github.com/es-shims/math-intrinsics.git |
@@ -93,13 +92,12 @@ The @opentui/core entry covers its same-version platform-specific native package
 | path-key | 3.1.1 | MIT | sindresorhus/path-key |
 | path-to-regexp | 8.4.2 | MIT | https://github.com/pillarjs/path-to-regexp.git |
 | pkce-challenge | 5.0.1 | MIT | https://github.com/crouchcd/pkce-challenge.git |
-| postman-collection | 5.3.0 | Apache-2.0 | https://github.com/postmanlabs/postman-collection.git |
 | postman-collection | 5.3.1 | Apache-2.0 | https://github.com/postmanlabs/postman-collection.git |
 | postman-sandbox | 6.9.0 | Apache-2.0 | https://github.com/postmanlabs/postman-sandbox.git |
 | postman-url-encoder | 3.0.8 | Apache-2.0 | https://github.com/postmanlabs/postman-url-encoder.git |
 | proxy-addr | 2.0.8 | MIT | jshttp/proxy-addr |
 | punycode | 2.3.1 | MIT | https://github.com/mathiasbynens/punycode.js.git |
-| qs | 6.16.0 | BSD-3-Clause | https://github.com/ljharb/qs.git |
+| qs | 6.17.1 | BSD-3-Clause | https://github.com/ljharb/qs.git |
 | range-parser | 1.3.0 | MIT | jshttp/range-parser |
 | raw-body | 3.0.2 | MIT | stream-utils/raw-body |
 | react-devtools-core | 7.0.1 | MIT | https://github.com/facebook/react.git |
@@ -130,17 +128,17 @@ The @opentui/core entry covers its same-version platform-specific native package
 | type-is | 2.1.0 | MIT | jshttp/type-is |
 | typescript | 6.0.3 | Apache-2.0 | https://github.com/microsoft/TypeScript.git |
 | unpipe | 1.0.0 | MIT | stream-utils/unpipe |
-| uuid | 8.3.2 | MIT | https://github.com/uuidjs/uuid.git |
+| uuid | 11.1.1 | MIT | https://github.com/uuidjs/uuid.git |
 | uvm | 4.0.2 | Apache-2.0 | https://github.com/postmanlabs/uvm.git |
 | vary | 1.1.2 | MIT | jshttp/vary |
 | web-tree-sitter | 0.25.10 | MIT | https://github.com/tree-sitter/tree-sitter.git |
 | which | 2.0.2 | ISC | git://github.com/isaacs/node-which.git |
 | wrappy | 1.0.2 | ISC | https://github.com/npm/wrappy |
-| ws | 7.5.13 | MIT | websockets/ws |
-| ws | 8.21.3 | MIT | https://github.com/websockets/ws.git |
+| ws | 7.5.14 | MIT | websockets/ws |
+| ws | 8.23.1 | MIT | https://github.com/websockets/ws.git |
 | yaml | 2.9.0 | ISC | github:eemeli/yaml |
 | zod-to-json-schema | 3.25.2 | ISC | https://github.com/StefanTerdell/zod-to-json-schema |
-| zod | 4.5.1 | MIT | https://github.com/colinhacks/zod.git |
+| zod | 4.6.7 | MIT | https://github.com/colinhacks/zod.git |
 
 ## Bundled notification sounds
 
@@ -290,19 +288,73 @@ For compatibility reasons, the following packages are embedded into Bun's binary
 
 ## Installed package license texts
 
-### @faker-js/faker@5.5.3 — declared MIT license fallback
+### @faker-js/faker@10.6.0 — LICENSE
 
 ```text
-Copyright (c) contributors to @faker-js/faker
+Faker - Copyright (c) 2022-2025
 
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+This software consists of voluntary contributions made by many individuals.
+For exact contribution history, see the revision history
+available at https://github.com/faker-js/faker
 
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+===
+
+From: https://github.com/faker-js/faker/commit/a9f98046c7d5eeaabe12fc587024c06d683800b8
+To: https://github.com/faker-js/faker/commit/29234378807c4141588861f69421bf20b5ac635e
+
+Based on faker.js, copyright Marak Squires and contributor, what follows below is the original license.
+
+===
+
+faker.js - Copyright (c) 2011-2020
+Marak Squires
+http://github.com/marak/faker.js/
+
+faker.js was inspired by and has used data definitions from:
+
+ * https://github.com/stympy/faker/ - Copyright (c) 2007-2010 Benjamin Curtis
+ * http://search.cpan.org/~jasonk/Data-Faker-0.07/ - Copyright 2004-2005 by Jason Kohles
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### @hono/node-server@1.19.17 — LICENSE
+### @hono/node-server@2.1.11 — LICENSE
 
 ```text
 MIT License
@@ -328,7 +380,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @modelcontextprotocol/sdk@1.31.0 — LICENSE
+### @modelcontextprotocol/sdk@1.32.2 — LICENSE
 
 ```text
 MIT License
@@ -486,7 +538,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### body-parser@2.3.0, type-is@2.1.0 — LICENSE
+### body-parser@2.4.0, type-is@2.1.0 — LICENSE
 
 ```text
 (The MIT License)
@@ -743,7 +795,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### cross-spawn@7.0.6 — LICENSE
+### cross-spawn@7.1.2 — LICENSE
 
 ```text
 The MIT License (MIT)
@@ -1147,7 +1199,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### fast-uri@3.1.8 — LICENSE
+### fast-uri@3.1.9 — LICENSE
 
 ```text
 Copyright (c) 2011-2021, Gary Court until https://github.com/garycourt/uri-js/commit/a1acf730b4bba3f1097c9f52e7d9d3aba8cdcaae
@@ -1437,7 +1489,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### hono@4.13.7 — LICENSE
+### hono@4.13.23 — LICENSE
 
 ```text
 MIT License
@@ -1741,7 +1793,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### ip-address@10.7.3 — LICENSE
+### ip-address@10.7.7 — LICENSE
 
 ```text
 Copyright (C) 2011 by Beau Gunderson
@@ -2128,7 +2180,7 @@ Apache License
    limitations under the License.
 ```
 
-### lodash@4.17.23, lodash@4.18.1 — LICENSE
+### lodash@4.18.1 — LICENSE
 
 ```text
 Copyright OpenJS Foundation and other contributors <https://openjsf.org/>
@@ -2502,7 +2554,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### postman-collection@5.3.0, postman-collection@5.3.1, postman-url-encoder@3.0.8, tree-sitter-elixir@0.3.5 (syntax assets) — LICENSE.md
+### postman-collection@5.3.1, postman-url-encoder@3.0.8, tree-sitter-elixir@0.3.5 (syntax assets) — LICENSE.md
 
 ```text
 Apache License
@@ -2683,7 +2735,7 @@ Apache License
    END OF TERMS AND CONDITIONS
 ```
 
-### qs@6.16.0 — LICENSE.md
+### qs@6.17.1 — LICENSE.md
 
 ```text
 BSD 3-Clause License
@@ -3213,7 +3265,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### uuid@8.3.2 — LICENSE.md
+### uuid@11.1.1 — LICENSE.md
 
 ```text
 The MIT License (MIT)
@@ -3253,7 +3305,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### ws@7.5.13 — LICENSE
+### ws@7.5.14 — LICENSE
 
 ```text
 The MIT License (MIT)
@@ -3279,7 +3331,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### ws@8.21.3 — LICENSE
+### ws@8.23.1 — LICENSE
 
 ```text
 Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>
@@ -3342,7 +3394,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### zod@4.5.1 — LICENSE
+### zod@4.6.7 — LICENSE
 
 ```text
 MIT License

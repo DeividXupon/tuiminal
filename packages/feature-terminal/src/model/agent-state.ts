@@ -40,6 +40,11 @@ export type AgentStatus = AgentIdentity & {
   activity: AgentActivity | null
   /** Optional task/session summary published by the agent through its terminal title. */
   taskTitle?: string | null
+  /** An asynchronous question can remain open while the agent continues working. */
+  pendingInput?: boolean
+}
+export function agentHasPendingInput(agent: AgentStatus | null | undefined) {
+  return agent?.state === "blocked" || agent?.pendingInput === true
 }
 export type AgentSignal = {
   state: Exclude<AgentState, "done">
@@ -120,6 +125,7 @@ export function sameAgentStatus(a: AgentStatus | null, b: AgentStatus | null) {
         a.key === b.key &&
         a.state === b.state &&
         a.activity === b.activity &&
+        Boolean(a.pendingInput) === Boolean(b.pendingInput) &&
         (a.taskTitle ?? null) === (b.taskTitle ?? null),
     )
   )

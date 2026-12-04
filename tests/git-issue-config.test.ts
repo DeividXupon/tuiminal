@@ -5,16 +5,14 @@ import { join } from "node:path"
 import {
   DEFAULT_ISSUE_CONFIG,
   DEFAULT_ISSUE_SECTIONS,
-  issueProfileForRoot,
   parseIssueConfig,
+  resolveIssueProfile,
 } from "../packages/feature-git/src/model/issue/config"
 import {
   addIssueClonePath,
-  addIssueProfileRepository,
   loadIssueConfig,
-  resolveIssueProfileRoot,
   saveIssueConfig,
-  updateIssueProfile,
+  updateIssueConfig,
 } from "../packages/feature-git/src/storage/issue/config"
 
 const temporaryDirectory = mkdtempSync(join(tmpdir(), "tuiminal-git-issue-config-"))
@@ -23,10 +21,8 @@ const configPath = join(temporaryDirectory, "nested", "git-issues.yaml")
 afterAll(() => rmSync(temporaryDirectory, { recursive: true, force: true }))
 
 describe("Issue configuration", () => {
-  test("starts new profiles with personal and all/open/closed selectors", () => {
-    expect(issueProfileForRoot(DEFAULT_ISSUE_CONFIG, "/project/new").sections).toEqual([
-      ...DEFAULT_ISSUE_SECTIONS,
-    ])
+  test("starts with personal and all/open/closed selectors", () => {
+    expect(resolveIssueProfile(DEFAULT_ISSUE_CONFIG).sections).toEqual([...DEFAULT_ISSUE_SECTIONS])
     expect(DEFAULT_ISSUE_SECTIONS).toEqual([
       { id: "mine", title: "My Issues", query: "is:open author:@me" },
       { id: "all", title: "All", query: "archived:false" },
@@ -45,7 +41,7 @@ describe("Issue configuration", () => {
         },
       },
     })
-    expect(previous.profiles["/project/previous"]?.sections).toEqual([...DEFAULT_ISSUE_SECTIONS])
+    expect(previous.sections).toEqual([...DEFAULT_ISSUE_SECTIONS])
 
     const legacy = parseIssueConfig({
       version: 1,
@@ -61,7 +57,7 @@ describe("Issue configuration", () => {
         },
       },
     })
-    expect(legacy.profiles["/project/legacy"]?.sections).toEqual([...DEFAULT_ISSUE_SECTIONS])
+    expect(legacy.sections).toEqual([...DEFAULT_ISSUE_SECTIONS])
 
     const customized = parseIssueConfig({
       version: 1,
@@ -77,7 +73,7 @@ describe("Issue configuration", () => {
         },
       },
     })
-    expect(customized.profiles["/project/custom"]?.sections).toEqual([
+    expect(customized.sections).toEqual([
       { id: "created", title: "Created by me", query: "is:open author:@me" },
       { id: "assigned", title: "Atribuídas a mim", query: "is:open assignee:@me" },
       { id: "involved", title: "Estou envolvido", query: "is:open involves:@me" },
@@ -96,7 +92,6 @@ describe("Issue configuration", () => {
         host: "github.enterprise.test",
         pageSize: 1000,
         refreshSeconds: 1,
-        preview: { position: "bottom", widthRatio: 0.9, heightRatio: 0.1 },
       },
       profiles: {
         "/project/a": {
@@ -119,10 +114,9 @@ describe("Issue configuration", () => {
       host: "github.enterprise.test",
       pageSize: 100,
       refreshSeconds: 30,
-      preview: { position: "bottom", widthRatio: 0.7, heightRatio: 0.3 },
     })
-    expect(config.profiles["/project/a"]?.repositories).toEqual(["team/api"])
-    expect(config.profiles["/project/a"]?.sections).toEqual([
+    expect(config.scope?.repositories).toEqual(["team/api"])
+    expect(config.sections).toEqual([
       {
         id: "created",
         title: "Created",
@@ -132,16 +126,13 @@ describe("Issue configuration", () => {
         limit: 100,
       },
     ])
-    expect(issueProfileForRoot(config, "/project/b").repositories).toEqual([])
+    expect(resolveIssueProfile(config).repositories).toEqual(["team/api"])
   })
 
-  test("writes atomically with private permissions and preserves the profile", () => {
+  test("writes atomically with private permissions and preserves the global settings", () => {
     const config = structuredClone(DEFAULT_ISSUE_CONFIG)
-    config.profiles["/project/a"] = {
-      host: "github.com",
-      repositories: ["team/api"],
-      sections: [{ id: "created", title: "Created", query: "is:open author:@me" }],
-    }
+    config.scope = { host: "github.com", repositories: ["team/api"] }
+    config.sections = [{ id: "created", title: "Created", query: "is:open author:@me" }]
     saveIssueConfig(config, configPath)
     expect(statSync(configPath).mode & 0o777).toBe(0o600)
     expect(loadIssueConfig(configPath)).toEqual({ config, error: null })
@@ -157,29 +148,20 @@ describe("Issue configuration", () => {
     expect(readFileSync(invalidPath, "utf8")).toBe(source)
   })
 
-  test("canonicalizes roots and scopes settings to each launch project", () => {
-    expect(resolveIssueProfileRoot(temporaryDirectory)).toBe(realpathSync(temporaryDirectory))
-    const isolatedPath = join(temporaryDirectory, "profiles", "git-issues.yaml")
-    addIssueProfileRepository({
-      root: temporaryDirectory,
-      host: "github.enterprise.test",
-      repository: "team/api",
-      path: isolatedPath,
-    })
-    addIssueProfileRepository({
-      root: temporaryDirectory,
-      host: "github.enterprise.test",
-      repository: "team/api",
-      path: isolatedPath,
-    })
-    updateIssueProfile({
-      root: "/project/b",
-      path: isolatedPath,
-      update: (profile) => ({ ...profile, previewPosition: "right" }),
-    })
-    const profiles = loadIssueConfig(isolatedPath).config.profiles
-    expect(profiles[realpathSync(temporaryDirectory)]?.repositories).toEqual(["team/api"])
-    expect(profiles["/project/b"]?.previewPosition).toBe("right")
+  test("saves sections without pinning the launch repository", () => {
+    const isolatedPath = join(temporaryDirectory, "sections.yaml")
+    const sections = [{ id: "bugs", title: "Bugs", query: "label:bug" }]
+    updateIssueConfig((config) => {
+      config.sections = sections
+    }, isolatedPath)
+    const { config } = loadIssueConfig(isolatedPath)
+    expect(config.scope).toBeNull()
+    expect(
+      resolveIssueProfile(config, { host: "github.com", repository: "team/api" }),
+    ).toMatchObject({ sections, repositories: ["team/api"] })
+    expect(
+      resolveIssueProfile(config, { host: "github.com", repository: "team/web" }),
+    ).toMatchObject({ sections, repositories: ["team/web"] })
   })
 
   test("stores canonical checkout clones by host and repository", () => {

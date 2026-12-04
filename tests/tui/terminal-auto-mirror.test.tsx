@@ -232,6 +232,31 @@ test("closing an automatic mirror suppresses rediscovery for this run", async ()
   expect(tui?.renderer.root.findDescendantById("terminal-dialog-tmux")).toBeUndefined()
 })
 
+test("panes closed in tmux disappear and the selected surviving terminal keeps focus", async () => {
+  const { start, setAgents } = await mount([ordinary(1), ordinary(2), ordinary(3)])
+  const section = (index: number) =>
+    tui?.renderer.root.findDescendantById(`terminal-sidebar-section-auto-tmux-${index}`)
+  await waitFor(() => start.mock.calls.length === 3 && Boolean(section(3)))
+  const focused = tui?.renderer.currentFocusedRenderable
+  expect(focused?.id).toStartWith("term-agents-")
+  const closed = { code: null, signal: null, stopped: false, tmuxPaneClosed: true } as const
+
+  setAgents([ordinary(1), ordinary(3)])
+  await act(async () => start.mock.calls[1]?.[1].onExit(closed))
+  await waitFor(() => !section(2))
+  expect(tui?.renderer.currentFocusedRenderable).toBe(focused)
+
+  setAgents([ordinary(3)])
+  await act(async () => start.mock.calls[0]?.[1].onExit(closed))
+  await waitFor(
+    () => !section(1) && (tui?.captureCharFrame().includes("EXISTING_AGENT_%3") ?? false),
+  )
+  expect(section(3)).toBeDefined()
+  expect(tui?.renderer.currentFocusedRenderable?.id).toStartWith("term-agents-")
+  expect(tui?.renderer.currentFocusedRenderable).not.toBe(focused)
+  expect(tui?.captureCharFrame()).not.toContain("Falhou")
+})
+
 test("automatic discovery deduplicates panes without limiting the workspace", async () => {
   const { start, setAgents } = await mount()
   setAgents(Array.from({ length: 14 }, (_, index) => agent(index + 1)))

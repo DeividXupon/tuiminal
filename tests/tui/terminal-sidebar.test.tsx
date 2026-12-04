@@ -770,12 +770,14 @@ test("working agents share an animated loader that stops with activity, visibili
   const originalStatic = process.env.TUIMINAL_TEST_STATIC_LOADERS
   process.env.TUIMINAL_TEST_STATIC_LOADERS = "0"
   const timers = new Map<ReturnType<typeof setInterval>, () => void>()
+  let lastInterval = 0
   const originalSetInterval = globalThis.setInterval
   const originalClearInterval = globalThis.clearInterval
   const schedule = spyOn(globalThis, "setInterval").mockImplementation(
     new Proxy(originalSetInterval, {
       apply(target, receiver, args) {
-        if (args[1] !== 100) return Reflect.apply(target, receiver, args)
+        if (args[1] !== 100 && args[1] !== 25) return Reflect.apply(target, receiver, args)
+        lastInterval = args[1]
         const timer = Reflect.apply(target, receiver, [() => {}, 60_000])
         timers.set(timer, args[0])
         return timer
@@ -792,19 +794,20 @@ test("working agents share an animated loader that stops with activity, visibili
   )
   let changeState: (state: AgentState) => void = () => {}
   let changeActive: (active: boolean) => void = () => {}
+  let changePendingInput: (pending: boolean) => void = () => {}
   function Fixture() {
     const [state, setState] = useState<AgentState>("working")
     const [active, setActive] = useState(true)
+    const [pendingInput, setPendingInput] = useState(false)
     changeState = setState
     changeActive = setActive
+    changePendingInput = setPendingInput
+    const codex = session("Codex", state)
+    if (codex.agent) codex.agent.pendingInput = pendingInput
     return (
       <TerminalSidebar
         active={active}
-        sessions={[
-          session("Codex", state),
-          session("Claude", state),
-          { ...session("Shell", "idle"), agent: null },
-        ]}
+        sessions={[codex, session("Claude", state), { ...session("Shell", "idle"), agent: null }]}
         folders={[{ id: "terminal", name: "Terminal" }]}
         selectedFolder="terminal"
         activeSessionId="Codex"
@@ -844,15 +847,40 @@ test("working agents share an animated loader that stops with activity, visibili
     ] as const) {
       await act(async () => changeState(state))
       await tui.renderOnce()
-      expect(timers.size).toBe(0)
+      expect(timers.size).toBe(state === "blocked" ? 1 : 0)
+      if (state === "blocked") expect(lastInterval).toBe(25)
       expect(row(pane.screenY).split("│")[0]?.replace("█", "").trim().replace(/\s+/g, " ")).toBe(
         shellRow,
       )
       expect(tui.renderer.root.findDescendantById("terminal-sidebar-pane-Codex")).toBeUndefined()
       expect(row(agent.screenY)).toContain(marker)
     }
+    await act(async () => changePendingInput(true))
+    expect(timers.size).toBe(1)
+    expect(lastInterval).toBe(25)
+    await act(async () => changePendingInput(false))
+    expect(timers.size).toBe(0)
     await act(async () => changeState("working"))
     expect(timers.size).toBe(1)
+    expect(lastInterval).toBe(100)
+    const other = tui.renderer.root.findDescendantById("terminal-agent-Claude")
+    if (!other) throw new Error("Missing second agent")
+    await act(async () => changePendingInput(true))
+    expect(lastInterval).toBe(25)
+    const tick = async () => {
+      await act(async () => {
+        for (const callback of timers.values()) callback()
+      })
+      await tui?.renderOnce()
+    }
+    await tick()
+    expect(row(other.screenY)).toContain("⠙")
+    await tick()
+    await tick()
+    await tick()
+    expect(row(other.screenY)).toContain("⠹")
+    await act(async () => changePendingInput(false))
+    expect(lastInterval).toBe(100)
     await act(async () => changeActive(false))
     expect(timers.size).toBe(0)
     await act(async () => changeActive(true))

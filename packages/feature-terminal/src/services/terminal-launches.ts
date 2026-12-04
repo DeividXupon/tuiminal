@@ -27,7 +27,7 @@ export class TerminalLaunches {
         if (this.pending.get(id) === task) this.pending.delete(id)
       })
       .catch(() => undefined)
-    return trackTerminalLaunch(task)
+    return trackTerminalLaunch(task, () => controller.abort())
   }
 
   cancel(id: string) {

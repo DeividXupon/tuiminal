@@ -5,7 +5,7 @@ import type { RunnerEnvironmentProfile } from "../model/config"
 import type { RunnerExecution } from "../model/execution"
 import type { logPreferencesReducer } from "../model/log-preferences"
 import type { RunnerCommand } from "../model/types"
-import type { RunnerListMode, RunnerViewMode } from "../model/workspace"
+import type { RunnerListMode } from "../model/workspace"
 
 export type RunnerPaletteActionsProps = {
   boxSelection: {
@@ -31,7 +31,6 @@ export type RunnerPaletteActionsProps = {
   deleteSelectedSavedCommand: () => void
   toggleViewMode: () => void
   toggleHistoryPane: () => void
-  viewMode: RunnerViewMode
   openLogFilter: () => void
   cycleLogStream: () => void
   dispatchLogPreferences: React.ActionDispatch<
@@ -40,7 +39,7 @@ export type RunnerPaletteActionsProps = {
   copySelectedLogs: () => void
   exportSelectedLogs: () => void
   clearSelectedLogs: () => void
-  processInputRef: React.RefObject<InputRenderable | null>
+  focusProcessInput: () => void
   selectedProcessHandle: { interactive: boolean } | undefined
   openSelectedPort: () => void
   selectedPortUrl: string | null
@@ -67,14 +66,13 @@ export function runnerPaletteActions({
   deleteSelectedSavedCommand,
   toggleViewMode,
   toggleHistoryPane,
-  viewMode,
   openLogFilter,
   cycleLogStream,
   dispatchLogPreferences,
   copySelectedLogs,
   exportSelectedLogs,
   clearSelectedLogs,
-  processInputRef,
+  focusProcessInput,
   selectedProcessHandle,
   openSelectedPort,
   selectedPortUrl,
@@ -183,7 +181,7 @@ export function runnerPaletteActions({
     ),
     paletteAction(
       "filter",
-      viewMode === "multi" ? "[Shift+F]" : "[F]",
+      "[Shift+F]",
       "Filtrar logs",
       "Filtra o texto do log selecionado.",
       "LOG",
@@ -239,7 +237,7 @@ export function runnerPaletteActions({
       "Entrada do processo",
       "Foca a entrada do processo selecionado.",
       "PROCESSOS",
-      () => processInputRef.current?.focus(),
+      focusProcessInput,
       !selectedProcessHandle && "Nenhum processo em execução",
     ),
     paletteAction(
@@ -262,7 +260,7 @@ export function runnerPaletteActions({
     ),
     paletteAction(
       "port-http",
-      "[H]",
+      "[Ctrl+O]",
       "HTTP",
       "Abre a porta detectada na ferramenta HTTP.",
       "PROCESSOS",

@@ -180,7 +180,11 @@ export function useAgentResumeThreads(active: boolean) {
         const page = await loadCodexResumeThreadsPage(
           TERM_AGENTS_WORKING_DIRECTORY,
           controller.signal,
-          { limit: initialLimit, collect: initialLimit === AGENT_RESUME_SOURCE_LIMIT },
+          {
+            limit: initialLimit,
+            collect: initialLimit === AGENT_RESUME_SOURCE_LIMIT,
+            refreshMetadata: refreshRevision > 0,
+          },
         )
         updateLocal("codex:local", { cursor: page.nextCursor, hasMore: page.hasMore })
       }).catch(() => updateLocal("codex:local", { hasMore: false, failed: true }))

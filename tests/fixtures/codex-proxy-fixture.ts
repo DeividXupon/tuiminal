@@ -29,6 +29,8 @@ function serverFrame(value: string) {
 function reply(request: Record<string, unknown>) {
   if (requestsPath) appendFileSync(requestsPath, `${JSON.stringify(request)}\n`)
   if (request.method === "initialize") return { id: request.id, ...responsePayload }
+  if (request.method === "thread/list" && mode === "resume-error")
+    return { id: request.id, error: { code: -32603, message: "Synthetic list failure" } }
   if (mode !== "resume" && mode !== "resume-slow") return null
   if (request.method === "thread/list")
     return {

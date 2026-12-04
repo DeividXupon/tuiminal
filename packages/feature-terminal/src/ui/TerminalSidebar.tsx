@@ -6,7 +6,9 @@ import { focusedRenderableId } from "@xupon/tuiminal-core/keyboard/scope"
 import { COLORS, type TerminalMasterKey } from "@xupon/tuiminal-core/settings/theme"
 import { memo, useEffect, useMemo, useRef, useState } from "react"
 import { useRenderableFocus } from "../hooks/use-renderable-focus"
+import { useAgentAnimationFrame } from "../hooks/use-agent-animation-frame"
 import { useTerminalSidebarScroll } from "../hooks/use-terminal-sidebar-scroll"
+import { agentHasPendingInput } from "../model/agent-state"
 import {
   TERMINAL_SIDEBAR_FOCUS_TARGET,
   type TerminalFocusTargetKey,
@@ -162,14 +164,14 @@ const TerminalSidebarContent = memo(function TerminalSidebar({
   const agentHeight = agentCount
     ? Math.min(
         Math.max(1, height - fixedHeight),
-        Math.max(compactAgents ? 2 : 5, Math.floor(height * 0.4)),
+        Math.max(compactAgents ? 2 : 5, Math.floor(height * 0.6)),
       )
     : 3
-  const [frame, setFrame] = useState(0)
   const animatingAgents = sessions.some(
     (session) =>
       session.status === "running" &&
       (session.agent?.state === "working" ||
+        agentHasPendingInput(session.agent) ||
         (session.agentIntegration && session.agentIntegration.transport !== "screen") ||
         (session.agent?.taskTitle &&
           displayWidth(session.agent.taskTitle) >
@@ -180,13 +182,8 @@ const TerminalSidebarContent = memo(function TerminalSidebar({
               displayWidth(shortcuts.get(session.id) ?? ""),
             ))),
   )
-  useEffect(() => {
-    if (!active || !animatingAgents || process.env.TUIMINAL_TEST_STATIC_LOADERS === "1") return
-    const timer = setInterval(() => {
-      setFrame((current) => current + 1)
-    }, 100)
-    return () => clearInterval(timer)
-  }, [active, animatingAgents])
+  const questionFrame = useAgentAnimationFrame(sessions, active && animatingAgents)
+  const frame = Math.floor(questionFrame)
   const sidebarRef = useRef<BoxRenderable | null>(null)
   const sidebarFocused = useRenderableFocus(sidebarRef)
   const { frame: focusSweepFrame, start: startFocusSweep } = useTerminalSidebarFocusSweep()
@@ -295,6 +292,7 @@ const TerminalSidebarContent = memo(function TerminalSidebar({
             compact={compactAgents}
             frame={frame % AGENT_WORKING_FRAMES.length}
             titleFrame={frame}
+            questionFrame={questionFrame}
             sessions={sessions}
             activeSessionId={activeSessionId}
             cursorSessionId={cursorId}

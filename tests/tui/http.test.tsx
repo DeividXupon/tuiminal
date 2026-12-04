@@ -27,7 +27,7 @@ import { HttpClient } from "../../packages/feature-http/src/HttpClient"
 import { withNotifications } from "../../packages/core/src/notifications/index"
 import { HTTP_TUTORIAL_STEPS } from "../../packages/feature-http/src"
 import { App } from "../../apps/cli/src/App"
-import { UnsavedChangesExitModal } from "../../apps/cli/src/ui/UnsavedChangesExitModal"
+import { ApplicationExitModal } from "../../apps/cli/src/ui/ApplicationExitModal"
 import { HttpExternalConflictModal } from "../../packages/feature-http/src/ui/HttpExternalConflictModal"
 import { resolveHttpWorkspaceLayout } from "../../packages/feature-http/src/model/layout"
 import { HTTP_RENDERER_LISTENER_BUDGET } from "../../packages/feature-http/src/model/renderer-listener-budget"
@@ -2073,8 +2073,9 @@ describe("HTTP TUI", () => {
   test("exit modal owns Escape directly", async () => {
     let closed = false
     tui = await testRender(
-      <UnsavedChangesExitModal
-        open
+      <ApplicationExitModal
+        reasons={{ terminals: false, http: true }}
+        closing={false}
         terminalWidth={80}
         terminalHeight={20}
         onConfirm={() => undefined}
@@ -2111,7 +2112,7 @@ describe("HTTP TUI", () => {
             tui?.renderer.currentFocusedRenderable?.id === "unsaved-changes-exit-modal"),
       )
       expect(tui.renderer.isDestroyed).toBe(false)
-      expect(tui.captureCharFrame()).toContain("[Q] Sair sem salvar")
+      expect(tui.captureCharFrame()).toContain("[Enter] Sim")
       await key("ESCAPE")
       await settle(() => !(tui?.captureCharFrame().includes("SAIR COM ALTERAÇÕES") ?? true))
     } finally {

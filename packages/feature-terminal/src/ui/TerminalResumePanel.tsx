@@ -8,9 +8,9 @@ import type {
   AgentResumeThread,
 } from "../model/agent-resume-thread"
 import { agentResumeThreadKey } from "../model/agent-resume-thread"
+import { TerminalResumeErrors } from "./TerminalResumeErrors"
 import { TerminalResumeLoader, TerminalResumeTabs } from "./TerminalResumeTabs"
 import { TerminalAgentResponsePanel, TerminalResumeThreadRow } from "./TerminalResumeThreads"
-import { TerminalResumeErrors } from "./TerminalResumeErrors"
 
 export function TerminalResumePanel({
   compact,
@@ -44,6 +44,8 @@ export function TerminalResumePanel({
   onReachEnd: () => void
 }) {
   const list = useRef<ScrollBoxRenderable | null>(null)
+  // Reserve the vertical scrollbar column when sizing card text.
+  const rowWidth = Math.max(1, width - 1)
   const selectedThread = active ? threads[selectedIndex] : undefined
   const loadingInitial =
     activeTab === "global"
@@ -83,7 +85,7 @@ export function TerminalResumePanel({
       )}
       {!compact && (
         <text
-          content={`${active ? "›" : " "} ${translateUi("AGENTES · RETOMAR")}`}
+          content={`${active ? "›" : " "} ${translateUi("RETOMAR CONVERSA")}`}
           style={{ height: 1, flexShrink: 0, fg: active ? COLORS.focus : COLORS.muted }}
         />
       )}
@@ -107,8 +109,7 @@ export function TerminalResumePanel({
             key={agentResumeThreadKey(thread)}
             thread={thread}
             active={active && selectedIndex === index}
-            alternate={index % 2 === 1}
-            width={width}
+            width={rowWidth}
             now={now}
             backgroundColor={backgroundColor}
             onSelect={onSelectThread}
@@ -127,7 +128,7 @@ export function TerminalResumePanel({
           <TerminalResumeLoader id="terminal-resume-more-loader" label="Carregando mais agentes…" />
         )}
       </scrollbox>
-      {selectedThread && <TerminalAgentResponsePanel thread={selectedThread} now={now} />}
+      {selectedThread && <TerminalAgentResponsePanel thread={selectedThread} />}
     </box>
   )
 }

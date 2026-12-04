@@ -202,16 +202,18 @@ describe("YAML runtime configuration", () => {
     expect(existsSync(join(loaded.directory, "http.yml"))).toBe(true)
   })
 
-  test("upgrades preserve equivalent key spellings without adding duplicate identities", () => {
+  test("upgrades migrate equivalent key spellings without adding duplicate identities", () => {
     const root = temporaryDirectory()
     const runnerPath = join(root, "runner.yml")
-    writeFileSync(runnerPath, "shortcuts:\n  workspace:\n    Ctrl+S: F24 # custom save\n")
+    writeFileSync(runnerPath, "shortcuts:\n  workspace:\n    Ctrl+Y: F24 # custom configuration\n")
     const loaded = loadYamlConfiguration({ configPath: join(root, "config.yml") })
     expect(loaded.warnings).toEqual([])
-    expect(loaded.tools.runner.workspace?.["Ctrl+s"]).toEqual(["F24"])
-    expect(readFileSync(runnerPath, "utf8")).toContain("Ctrl+S: F24 # custom save")
+    expect(loaded.tools.runner.workspace?.openConfiguration).toEqual(["F24"])
+    expect(readFileSync(runnerPath, "utf8")).toContain(
+      "openConfiguration: F24 # custom configuration",
+    )
     expect(Object.keys(parse(readFileSync(runnerPath, "utf8")).shortcuts.workspace)).not.toContain(
-      "Ctrl+s",
+      "Ctrl+y",
     )
   })
 

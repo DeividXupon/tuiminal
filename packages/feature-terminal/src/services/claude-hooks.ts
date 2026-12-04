@@ -1,3 +1,5 @@
+import { OBSERVED_HOOKS } from "./claude-hook-settings"
+export { claudeHookSettings, claudeBackgroundSettings } from "./claude-hook-settings"
 import type {
   AgentMessageActivityEntry,
   AgentMessageHistoryEntry,
@@ -14,6 +16,9 @@ import { type ClaudeResumeThread, isClaudeSessionId } from "../model/claude-resu
 import { projectName } from "../model/project-name"
 import type { CodexHydratedThread } from "../model/remote-codex"
 import { rememberClaudeResumeThread } from "./claude-resume-store"
+import { ClaudePendingInput } from "./claude-pending-input"
+import type { AgentSpeechEvents } from "../model/agent-speech"
+import { ClaudeSpeechObserver } from "./claude-speech-observer"
 
 type RecordValue = Record<string, unknown>
 
@@ -23,7 +28,8 @@ const CLAUDE_IDENTITY: AgentIdentity = {
   profile: "claude",
 }
 
-export type ClaudeHookEvents = {
+export type ClaudeHookEvents = AgentSpeechEvents & {
+  onConnectionState?: (connected: boolean) => void
   onTaskFailed?: () => void
   onActivity: (activity: AgentActivity) => void
   onState: (state: AgentState) => void
@@ -98,6 +104,8 @@ function hookTimestamp(value: unknown) {
 }
 
 export class ClaudeHookObserver {
+  private readonly input = new ClaudePendingInput()
+  private readonly speech = new ClaudeSpeechObserver()
   private sequence = 0
   private sessionId: string | null
   private active: AgentMessageHistoryEntry | null = null
@@ -177,6 +185,7 @@ export class ClaudeHookObserver {
     const incomingSessionId = event.session_id
     if (!isClaudeSessionId(incomingSessionId) || incomingSessionId === this.sessionId) return
     this.sessionId = incomingSessionId
+    this.input.clear()
     this.active = null
     this.promptTitle = ""
     this.publishTitle()
@@ -238,6 +247,7 @@ export class ClaudeHookObserver {
     // Hooks expose no model-generation event, so the latest public activity holds
     // until the next tool, displayed text or turn boundary, as Codex items do.
     if (name === "PreToolUse") this.activity = toolActivity(tool)
+    if (this.input.pending) return this.block()
     // State first: entering "working" resets the launcher's activity to "thinking".
     this.events.onState("working")
     this.events.onActivity(this.activity)
@@ -246,7 +256,7 @@ export class ClaudeHookObserver {
 
   private displayMessage() {
     // A late display after Stop must not reopen a finished turn.
-    if (this.active?.status !== "inProgress") return
+    if (this.active?.status !== "inProgress" || this.input.pending) return
     this.activity = "writing"
     this.events.onActivity(this.activity)
   }
@@ -283,6 +293,7 @@ export class ClaudeHookObserver {
     )
       this.block()
     else if (type === "idle_prompt") {
+      if (this.input.pending) return
       this.events.onState("idle")
       this.hydration("idle", this.active?.status ?? null, false)
       this.remember("idle")
@@ -337,6 +348,8 @@ export class ClaudeHookObserver {
       return
     this.events.onObserved?.()
     this.acceptSession(event)
+    this.input.observe(event)
+    this.speech.observe(event, this.sessionId, this.active?.id, this.events)
     switch (name) {
       case "SessionStart":
         return this.startSession()
@@ -360,40 +373,4 @@ export class ClaudeHookObserver {
         return this.endSession()
     }
   }
-}
-
-const OBSERVED_HOOKS = [
-  "SessionStart",
-  "UserPromptSubmit",
-  "PreToolUse",
-  "PostToolUse",
-  "PostToolUseFailure",
-  "PermissionRequest",
-  "Notification",
-  "Stop",
-  "SessionEnd",
-] as const
-
-/**
- * MessageDisplay (Claude Code 2.1.152+) holds each displayed text chunk until its hook
- * answers, so its shorter timeout bounds a stalled SSH tunnel.
- */
-export function claudeHookSettings(
-  url: string,
-  options: { messageDisplay?: boolean; backgroundInPlace?: boolean } = {},
-) {
-  const handler = { type: "http", url, timeout: 2 }
-  const hooks: Record<string, unknown> = Object.fromEntries(
-    OBSERVED_HOOKS.map((event) => [event, [{ hooks: [{ ...handler }] }]]),
-  )
-  if (options.messageDisplay) hooks.MessageDisplay = [{ hooks: [{ ...handler, timeout: 1 }] }]
-  return JSON.stringify({
-    hooks,
-    ...(options.backgroundInPlace ? { worktree: { bgIsolation: "none" } } : {}),
-  })
-}
-
-/** Persistent workers must not retain a hook URL owned by one disposable attachment. */
-export function claudeBackgroundSettings() {
-  return JSON.stringify({ worktree: { bgIsolation: "none" } })
 }

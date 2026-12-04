@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DEFAULT_ISSUE_CONFIG } from "../packages/feature-git/src/model/issue/config"
@@ -26,13 +26,8 @@ function createSession(kind: "pr" | "issue", repositories: string[] = []) {
     configPath,
     JSON.stringify({
       ...defaults,
-      profiles: {
-        [root]: {
-          host: "github.example.test",
-          repositories,
-          sections: [{ id: "all", title: "All", query: "is:open" }],
-        },
-      },
+      scope: { host: "github.example.test", repositories },
+      sections: [{ id: "all", title: "All", query: "is:open" }],
     }),
   )
   writeFileSync(log, "")
@@ -100,6 +95,23 @@ for (const kind of ["pr", "issue"] as const) {
         status: "ready",
       })
       expect(fixture.queries()).toEqual([`is:${kind} ${query} archived:false repo:team/project`])
+    })
+
+    test("loads the same saved section and repository scope from two projects", async () => {
+      const fixture = createSession(kind, ["team/project"])
+      for (const name of ["first-project", "second-project"]) {
+        const project = join(fixture.root, name)
+        mkdirSync(project)
+        expect(await fixture.session.loadSection(project, "all")).toMatchObject({
+          status: "ready",
+          root: project,
+          section: { id: "all", query: "is:open" },
+          scope: { mode: "repositories", sourceCount: 1 },
+        })
+      }
+      expect(fixture.queries()).toEqual(
+        Array(2).fill(`is:${kind} is:open archived:false repo:team/project`),
+      )
     })
 
     test("does not send any search when the quoted text is unfinished", async () => {

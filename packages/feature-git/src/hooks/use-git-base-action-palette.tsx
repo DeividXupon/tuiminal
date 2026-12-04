@@ -1,7 +1,11 @@
 import { gitBaseActionTags } from "../rendering/action-palette-tags"
 import type { KeyEvent, Renderable } from "@opentui/core"
 import { useRenderer, useTerminalDimensions } from "@opentui/react"
-import { useConfiguredKeyboard as useKeyboard } from "@xupon/tuiminal-core/keyboard/react"
+import {
+  ShortcutScope,
+  remapShortcutForFocus,
+  useActiveKeyboard,
+} from "@xupon/tuiminal-core/keyboard/react"
 import { focusedRenderableId, ownsKeyboardFocus } from "@xupon/tuiminal-core/keyboard/scope"
 import { COLORS } from "@xupon/tuiminal-core/settings/theme"
 import { ActionPalette } from "@xupon/tuiminal-core/ui/ActionPalette"
@@ -32,6 +36,11 @@ import {
   gitBaseActions,
 } from "../model/base-actions"
 import type { DiffLayout, FileTreeOption, GitFocusPane, ViewMode } from "../model/view"
+import {
+  gitBaseActionShortcut,
+  gitBasePaletteContext,
+  gitPaletteSideBlockedReason,
+} from "./base-action-shortcuts"
 
 export type GitBaseNavigationTarget = "pr" | "issues" | "inbox" | "compare"
 export type GitBoxTarget = GitFocusPane
@@ -186,7 +195,7 @@ export function useGitBaseActionPalette({
   observed: {
     root: string | null | undefined
     /** Applies a project selection; without it the projects block is hidden. */
-    onProjectChanged?: (() => void) | undefined
+    onProjectChanged?: ((root: string) => void) | undefined
     callbacks: Omit<GitBranchSwitchCallbacks, "closeThen" | "refresh">
   }
 }) {
@@ -195,7 +204,16 @@ export function useGitBaseActionPalette({
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [boxSelection, setBoxSelection] = useState<GitBoxTarget | null>(null)
   const previousFocus = useRef<Renderable | null>(null)
-  const actions = useMemo(() => (paletteOpen ? gitBaseActions(state) : []), [paletteOpen, state])
+  const actions = useMemo(
+    () =>
+      paletteOpen
+        ? gitBaseActions(state).map((action) => {
+            const shortcutRef = gitBaseActionShortcut(action.id, state)
+            return shortcutRef ? { ...action, shortcutRef } : action
+          })
+        : [],
+    [paletteOpen, state],
+  )
   // Palette colors are read at open time so palette switches apply to the next opening.
   const tags = useMemo(() => {
     void paletteOpen
@@ -251,11 +269,7 @@ export function useGitBaseActionPalette({
     [closePalette, handlers, openBoxSelection],
   )
 
-  const sideBlockedReason = state.partialStage
-    ? "Conclua o stage parcial"
-    : state.busy || state.stagePending
-      ? "Operação Git em andamento"
-      : null
+  const sideBlockedReason = gitPaletteSideBlockedReason(state)
   const projectsSide = useGitLocalProjectsSide({
     open: paletteOpen && active,
     currentRoot: state.repository ? observed.root : null,
@@ -286,8 +300,10 @@ export function useGitBaseActionPalette({
     }
   }
 
-  useKeyboard((key) => {
-    if (!active || blocked || paletteOpen || key.defaultPrevented) return
+  useActiveKeyboard((physical) => {
+    if (!active || blocked || paletteOpen || physical.defaultPrevented) return
+    const context = gitBasePaletteContext(state, Boolean(boxSelection))
+    const key = remapShortcutForFocus("git", context, physical, renderer.currentFocusedRenderable)
     if (boxSelection) {
       handleBoxSelectionKey(key, boxSelection)
       return
@@ -301,22 +317,24 @@ export function useGitBaseActionPalette({
       consume(key)
       openBoxSelection()
     }
-  })
+  }, active)
 
   const palette =
     paletteOpen && active ? (
-      <ActionPalette
-        id={GIT_ACTION_PALETTE_ID}
-        title="AÇÕES DO GIT · DIFFS"
-        side={side.length ? side : undefined}
-        accent={COLORS.git}
-        actions={actions}
-        tags={tags}
-        width={terminal.width}
-        height={terminal.height}
-        onRun={runAction}
-        onClose={() => closePalette()}
-      />
+      <ShortcutScope tool="git" context="action-palette" rootId={GIT_ACTION_PALETTE_ID}>
+        <ActionPalette
+          id={GIT_ACTION_PALETTE_ID}
+          title="AÇÕES DO GIT · DIFFS"
+          side={side.length ? side : undefined}
+          accent={COLORS.git}
+          actions={actions}
+          tags={tags}
+          width={terminal.width}
+          height={terminal.height}
+          onRun={runAction}
+          onClose={() => closePalette()}
+        />
+      </ShortcutScope>
     ) : null
 
   const boxOverlay = (target: GitBoxTarget) =>

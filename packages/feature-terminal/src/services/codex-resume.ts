@@ -6,14 +6,19 @@ import {
   publishCodexResumeThreads,
 } from "../model/codex-resume-threads"
 import { unusedCodexLoopbackPort, waitForCodexAppServer } from "./codex-app-server-connection"
-import { resolveCodexExecutable } from "./codex-executable"
+import { startLocalCodexServer } from "./local-codex-server"
 import { type CodexProxyProcess, CodexProxyWebSocket } from "./codex-proxy-websocket"
 import {
   AGENT_RESUME_DETAIL_TIMEOUT_MS,
   type CodexResumePageOptions,
   readCodexResumePage,
 } from "./codex-resume-page"
-import { codexResumeLastResponse, resumeListFrame, resumeTurnsFrame } from "./codex-resume-protocol"
+import {
+  codexResumeLastResponse,
+  codexResumeResult,
+  resumeListFrame,
+  resumeTurnsFrame,
+} from "./codex-resume-protocol"
 import { remoteCodexAppServerSshCommand } from "./remote-codex-connection"
 import { registerTerminalResource } from "./terminal-resources"
 
@@ -96,21 +101,21 @@ function publishCodexPage(
   else publishCodexResumeThreads(threads, remoteProfileId)
 }
 
+type LocalCodexResumePageOptions = CodexResumePageOptions & {
+  /** Explicit searches may repair metadata for conversations missing from the index. */
+  refreshMetadata?: boolean
+}
+
 /** Loads the local `/resume` picker without requiring an already-open Codex terminal. */
 export async function loadCodexResumeThreadsPage(
   cwd: string,
   signal: AbortSignal,
-  options: CodexResumePageOptions = {},
+  options: LocalCodexResumePageOptions = {},
 ): Promise<AgentResumePage<CodexResumeThread>> {
   const port = await unusedCodexLoopbackPort()
   signal.throwIfAborted()
   const url = `ws://127.0.0.1:${port}`
-  const server = Bun.spawn([resolveCodexExecutable(), "app-server", "--listen", url], {
-    cwd,
-    stdin: "ignore",
-    stdout: "ignore",
-    stderr: "ignore",
-  })
+  const server = startLocalCodexServer(url, cwd)
   let socket: WebSocket | null = null
   let stopping: Promise<void> | null = null
   let unregister: () => void = () => undefined
@@ -119,10 +124,11 @@ export async function loadCodexResumeThreadsPage(
     stopping = (async () => {
       socket?.close()
       try {
-        server.kill()
-        await server.exited
-      } finally {
+        await server.stop()
         unregister()
+      } catch (error) {
+        stopping = null
+        throw error
       }
     })()
     return stopping
@@ -145,14 +151,30 @@ export async function loadCodexResumeThreadsPage(
         },
       }),
     )
-    await waitForResponse(connectedSocket, initializeId, deadline)
+    codexResumeResult(await waitForResponse(connectedSocket, initializeId, deadline))
     connectedSocket.send(JSON.stringify({ method: "initialized", params: {} }))
+    let useStateDbOnly = !options.refreshMetadata
     const { threads, nextCursor } = await readCodexResumePage(
       options,
       async (cursor, limit, index) => {
         const listId = index ? `tuiminal-resume-list-${index}` : "tuiminal-resume-list"
-        const response = waitForResponse(connectedSocket, listId, deadline)
-        connectedSocket.send(resumeListFrame(listId, { cursor, limit }))
+        const read = (useStateDbOnly: boolean) => {
+          const id = useStateDbOnly ? listId : `${listId}-scan`
+          const response = waitForResponse(connectedSocket, id, deadline)
+          connectedSocket.send(
+            resumeListFrame(id, { cursor, limit, ...(useStateDbOnly ? { useStateDbOnly } : {}) }),
+          )
+          return response
+        }
+        if (!useStateDbOnly) return read(false)
+        // Ordinary lists can scan and repair rollout files before returning any rows.
+        const response = await read(true)
+        const data = object(response.result)?.data
+        // Keep older servers and histories without an initialized index usable.
+        if (response.error || (cursor === null && Array.isArray(data) && data.length === 0)) {
+          useStateDbOnly = false
+          return read(false)
+        }
         return response
       },
     )
@@ -300,7 +322,7 @@ export async function loadRemoteCodexResumeThreadsPage(
         },
       }),
     )
-    await nextProxyResponse(transport, initializeId, deadline)
+    codexResumeResult(await nextProxyResponse(transport, initializeId, deadline))
     await transport.send(JSON.stringify({ method: "initialized", params: {} }))
     const connectedTransport = transport
     const listSignal = deadline

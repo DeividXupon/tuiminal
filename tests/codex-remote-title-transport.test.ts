@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import { createHash } from "node:crypto"
+import { publishCodexResumeThreads } from "../packages/feature-terminal/src/model/codex-resume-threads"
 import { startCodexProxyRelay } from "../packages/feature-terminal/src/services/codex-app-server"
 import { CodexProxyFrameDecoder } from "../packages/feature-terminal/src/services/codex-proxy-websocket"
 
@@ -172,5 +173,6 @@ test("remote names reach both the official TUI connection and the sidebar unchan
   } finally {
     relay.stop()
     client.close()
+    publishCodexResumeThreads([], "fixture-server")
   }
 })

@@ -1,10 +1,9 @@
-import type { ScrollBoxRenderable } from "@opentui/core"
-import { translateUi, truncateDisplay } from "@xupon/tuiminal-core/i18n/index"
+import { pullRequestShortcutContext } from "../../model/remote-shortcut-context"
+import { translateUi } from "@xupon/tuiminal-core/i18n/index"
 import { COLORS } from "@xupon/tuiminal-core/settings/theme"
 import { DirectionalButton } from "@xupon/tuiminal-core/ui/DirectionalButton"
 import { InlineButton } from "@xupon/tuiminal-core/ui/InlineButton"
 import { PlasmaLoadingOverlay } from "@xupon/tuiminal-core/ui/PlasmaLoadingOverlay"
-import { useRef } from "react"
 import { pullRequestActivity } from "../../model/pr/activity"
 import { nextPullRequestDetailConnection } from "../../model/pr/detail-pagination"
 import { adjacentPreviewTab, PULL_REQUEST_PREVIEW_TABS } from "../../model/pr/navigation"
@@ -19,6 +18,7 @@ import { usePreviewPagination } from "../shared/usePreviewPagination"
 import { usePreviewScroll } from "../shared/usePreviewScroll"
 import { PreviewTabContent } from "./PreviewTabContent"
 import type { PullRequestDetailsState } from "./usePullRequestDetails"
+import { usePreviewViewport } from "./usePreviewViewport"
 
 const TAB_LABELS: Record<PullRequestPreviewTab, string> = {
   overview: "VISÃO GERAL",
@@ -95,6 +95,12 @@ function DetailsState({
   )
 }
 
+function previewSelectionId(tab: PullRequestPreviewTab, index: number, ready: boolean) {
+  if (!ready) return null
+  if (tab === "activity" || tab === "commits" || tab === "files") return `git-pr-${tab}-${index}`
+  return null
+}
+
 export function PreviewPane({
   item,
   details,
@@ -148,12 +154,15 @@ export function PreviewPane({
   onReactComment: (comment: PullRequestComment) => void
   onReplyComment: (comment: PullRequestComment) => void
 }) {
-  const scrollRef = useRef<ScrollBoxRenderable | null>(null)
+  const shortcutContext = pullRequestShortcutContext(
+    focused ? "preview" : "list",
+    activeTab,
+    details.status === "ready" && pullRequestActivity(details.details).length > 0,
+  )
+  const { scrollRef, attachScroll, contentWidth } = usePreviewViewport()
   useActivitySelection(
     scrollRef,
-    activeTab === "activity" && details.status === "ready"
-      ? `git-pr-activity-${selectedItemIndex}`
-      : null,
+    previewSelectionId(activeTab, selectedItemIndex, details.status === "ready"),
     item?.identity.nodeId,
   )
   usePreviewScroll(scrollRef, scrollOffset, `${item?.identity.nodeId}:${activeTab}`)
@@ -194,112 +203,125 @@ export function PreviewPane({
       style={{
         position: "relative",
         flexGrow: 1,
+        minHeight: 0,
         width: "100%",
         flexDirection: "column",
         backgroundColor: COLORS.panel,
       }}
     >
       <text
-        content={truncateDisplay(identity, Math.max(10, width - 2))}
-        style={{ height: 1, flexShrink: 0, fg: focused ? COLORS.git : COLORS.text }}
+        content={identity}
+        style={{
+          width: "100%",
+          flexShrink: 0,
+          wrapMode: "word",
+          fg: focused ? COLORS.git : COLORS.text,
+        }}
       />
-      <text
-        content={truncateDisplay(item.title, Math.max(10, width - 2))}
-        style={{ height: 1, flexShrink: 0, fg: COLORS.text }}
-      />
-      <text
-        content={`${translateUi(STATE_LABELS[item.state])} · ${item.baseBranch} ← ${item.headBranch} · ${item.headSha.slice(0, 10)}`}
-        style={{ height: 1, flexShrink: 0, fg: COLORS.muted }}
-      />
-      <box style={{ height: 1, flexShrink: 0, flexDirection: "row" }}>
-        {focused ? (
-          <DirectionalButton
-            id="git-pr-preview-tab-previous"
-            direction={-1}
-            level="nested"
-            accent={COLORS.git}
-            onPress={() => onTabChange(adjacentPreviewTab(activeTab, -1))}
-          />
-        ) : null}
-        {PULL_REQUEST_PREVIEW_TABS.map((tab) => (
-          <InlineButton
-            key={tab}
-            id={`git-pr-preview-tab-${tab}`}
-            label={TAB_LABELS[tab]}
-            active={tab === activeTab}
-            accent={COLORS.git}
-            onPress={() => onTabChange(tab)}
-          />
-        ))}
-        {focused ? (
-          <DirectionalButton
-            id="git-pr-preview-tab-next"
-            direction={1}
-            level="nested"
-            accent={COLORS.git}
-            onPress={() => onTabChange(adjacentPreviewTab(activeTab, 1))}
-          />
-        ) : null}
-      </box>
-      <box style={{ height: 1, flexShrink: 0, flexDirection: "row" }}>
-        <InlineButton
-          id="git-pr-open-browser"
-          label={translateUi("[O] Abrir")}
-          accent={COLORS.git}
-          onPress={onOpenBrowser}
-        />
-        <InlineButton
-          id="git-pr-copy-number"
-          label={translateUi("[Y] Copiar nº")}
-          accent={COLORS.git}
-          onPress={onCopyNumber}
-        />
-        <InlineButton
-          id="git-pr-copy-url"
-          label={translateUi("[Shift+Y] URL")}
-          accent={COLORS.git}
-          onPress={onCopyUrl}
-        />
-        <InlineButton
-          id="git-pr-open-diff"
-          label={translateUi("[D] Diff")}
-          accent={COLORS.git}
-          onPress={onOpenDiff}
-        />
-        <InlineButton
-          id="git-pr-toggle-watch"
-          label={translateUi(watching ? "[W] Parar CI" : "[W] Acompanhar CI")}
-          accent={COLORS.git}
-          active={watching}
-          onPress={onToggleWatch}
-        />
-      </box>
       <scrollbox
         id="git-pr-preview-scroll"
         key={`${item.identity.nodeId}:${activeTab}`}
-        ref={scrollRef}
+        ref={attachScroll}
         scrollY
+        scrollX={false}
         viewportCulling
-        style={{ flexGrow: 1, width: "100%" }}
+        style={{ flexGrow: 1, minHeight: 0, width: "100%" }}
       >
-        <DetailsState
-          state={details}
-          tab={activeTab}
-          width={width}
-          descriptionExpanded={descriptionExpanded}
-          selectedItemIndex={selectedItemIndex}
-          onToggleDescription={onToggleDescription}
-          onCopySha={onCopySha}
-          onSelectItem={onSelectItem}
-          workflows={workflows}
-          workflowError={workflowError}
-          onOpenWorkflow={onOpenWorkflow}
-          onReactComment={onReactComment}
-          onReplyComment={onReplyComment}
-        />
-        {loadingMore ? (
-          <text content={translateUi("CARREGANDO DETALHES…")} style={{ fg: COLORS.muted }} />
-        ) : null}
+        <box style={{ width: contentWidth ?? "100%", flexShrink: 0 }}>
+          <text
+            id="git-pr-preview-title"
+            content={item.title}
+            style={{ width: "100%", flexShrink: 0, wrapMode: "word", fg: COLORS.text }}
+          />
+          <text
+            id="git-pr-preview-metadata"
+            content={`${translateUi(STATE_LABELS[item.state])} · ${item.baseBranch} ← ${item.headBranch} · ${item.headSha.slice(0, 10)}`}
+            style={{ width: "100%", flexShrink: 0, wrapMode: "word", fg: COLORS.muted }}
+          />
+          <box style={{ width: "100%", flexShrink: 0, flexDirection: "row", flexWrap: "wrap" }}>
+            {focused ? (
+              <DirectionalButton
+                id="git-pr-preview-tab-previous"
+                direction={-1}
+                level="nested"
+                accent={COLORS.git}
+                onPress={() => onTabChange(adjacentPreviewTab(activeTab, -1))}
+              />
+            ) : null}
+            {PULL_REQUEST_PREVIEW_TABS.map((tab) => (
+              <InlineButton
+                key={tab}
+                id={`git-pr-preview-tab-${tab}`}
+                label={TAB_LABELS[tab]}
+                active={tab === activeTab}
+                accent={COLORS.git}
+                onPress={() => onTabChange(tab)}
+              />
+            ))}
+            {focused ? (
+              <DirectionalButton
+                id="git-pr-preview-tab-next"
+                direction={1}
+                level="nested"
+                accent={COLORS.git}
+                onPress={() => onTabChange(adjacentPreviewTab(activeTab, 1))}
+              />
+            ) : null}
+          </box>
+          <box style={{ width: "100%", flexShrink: 0, flexDirection: "row", flexWrap: "wrap" }}>
+            <InlineButton
+              id="git-pr-open-browser"
+              label={translateUi("[O] Abrir")}
+              accent={COLORS.git}
+              onPress={onOpenBrowser}
+            />
+            <InlineButton
+              id="git-pr-copy-number"
+              shortcutRef={{ tool: "git", context: shortcutContext, action: "copyNumber" }}
+              label={translateUi("[Y] Copiar nº").replace(/^\[[^\]]+\]\s*/u, "")}
+              accent={COLORS.git}
+              onPress={onCopyNumber}
+            />
+            <InlineButton
+              id="git-pr-copy-url"
+              shortcutRef={{ tool: "git", context: shortcutContext, action: "copyUrl" }}
+              label={translateUi("[Shift+Y] URL").replace(/^\[[^\]]+\]\s*/u, "")}
+              accent={COLORS.git}
+              onPress={onCopyUrl}
+            />
+            <InlineButton
+              id="git-pr-open-diff"
+              label={translateUi("[D] Diff")}
+              accent={COLORS.git}
+              onPress={onOpenDiff}
+            />
+            <InlineButton
+              id="git-pr-toggle-watch"
+              label={translateUi(watching ? "[W] Parar CI" : "[W] Acompanhar CI")}
+              accent={COLORS.git}
+              active={watching}
+              onPress={onToggleWatch}
+            />
+          </box>
+          <DetailsState
+            state={details}
+            tab={activeTab}
+            width={width}
+            descriptionExpanded={descriptionExpanded}
+            selectedItemIndex={selectedItemIndex}
+            onToggleDescription={onToggleDescription}
+            onCopySha={onCopySha}
+            onSelectItem={onSelectItem}
+            workflows={workflows}
+            workflowError={workflowError}
+            onOpenWorkflow={onOpenWorkflow}
+            onReactComment={onReactComment}
+            onReplyComment={onReplyComment}
+          />
+          {loadingMore ? (
+            <text content={translateUi("CARREGANDO DETALHES…")} style={{ fg: COLORS.muted }} />
+          ) : null}
+        </box>
       </scrollbox>
       <PlasmaLoadingOverlay
         active={details.status === "loading"}

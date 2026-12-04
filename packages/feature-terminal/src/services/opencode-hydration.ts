@@ -169,10 +169,9 @@ export function openCodeStatusState(value: unknown, sessionId: string) {
   const response = object(value)
   const statuses = object(response?.data) ?? response
   const status = object(statuses?.[sessionId])
-  if (!status) return null
-  return status?.type === "busy" || status?.type === "retry" || status?.type === "running"
-    ? ("working" as const)
-    : ("idle" as const)
+  if (status?.type === "busy" || status?.type === "retry" || status?.type === "running")
+    return "working" as const
+  return status?.type === "idle" ? ("idle" as const) : null
 }
 
 export function hydratedOpenCodeState(

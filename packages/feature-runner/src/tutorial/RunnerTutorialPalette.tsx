@@ -19,6 +19,7 @@ export function TutorialPalette({ width, height }: { width: number; height: numb
       environmentProfiles: [{ id: "local", label: "local", env: { NODE_ENV: "development" } }],
       deleteSelectedSavedCommand: noop,
       openLogFilter: noop,
+      focusProcessInput: noop,
       cycleLogStream: noop,
       copySelectedLogs: noop,
       exportSelectedLogs: noop,

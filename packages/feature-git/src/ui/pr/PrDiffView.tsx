@@ -1,3 +1,4 @@
+import { withShortcutContext } from "@xupon/tuiminal-core/keyboard/react"
 import { useWorkspaceRepaint } from "@xupon/tuiminal-core/ui/workspace-repaint"
 import type { ScrollBoxRenderable } from "@opentui/core"
 import { useTerminalDimensions } from "@opentui/react"
@@ -168,7 +169,7 @@ function DiffBody({
   )
 }
 
-export function PrDiffView({
+function PrDiffViewContent({
   item,
   details,
   target,
@@ -292,3 +293,10 @@ export function PrDiffView({
     </box>
   )
 }
+
+export const PrDiffView = withShortcutContext(
+  "git",
+  "pull-request-diff",
+  PrDiffViewContent,
+  "git-pr-diff-workspace",
+)

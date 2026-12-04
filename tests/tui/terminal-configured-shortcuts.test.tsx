@@ -36,13 +36,13 @@ async function key(name: string) {
 }
 
 test("Terminal picker remaps its own shortcuts and hints without activating old bindings", async () => {
+  setToolShortcuts("global", validateShortcuts("global", { common: { moveDown: "F8" } }))
   setToolShortcuts(
     "terminal",
     validateShortcuts("terminal", {
       "provider-picker": {
         Enter: "F6",
         Esc: "F7",
-        Down: "F8",
       },
     }),
   )
@@ -195,9 +195,10 @@ test.each(["a", "Enter"])(
 )
 
 test("project search honors configured modal keys without treating typed search as actions", async () => {
+  setToolShortcuts("global", validateShortcuts("global", { common: { focusSearch: "F6" } }))
   setToolShortcuts(
     "terminal",
-    validateShortcuts("terminal", { "agent-project-picker": { "/": "F6", Esc: "F7" } }),
+    validateShortcuts("terminal", { "agent-project-picker": { Esc: "F7" } }),
   )
   const close = mock(() => undefined)
   tui = await testRender(

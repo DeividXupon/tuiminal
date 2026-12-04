@@ -1,3 +1,4 @@
+import { issueShortcutContext } from "../../model/remote-shortcut-context"
 import type { IssueActionAvailability, IssueActionKind } from "../../model/issue/actions"
 import type { IssueFocus, IssueWorkspaceAction } from "../../model/issue/navigation"
 import {
@@ -53,6 +54,7 @@ export function useIssuePalette({
   }
   const palette = useGitRemoteActionPalette<IssuePaletteId>({
     active,
+    shortcutContext: issueShortcutContext(focus, previewTab, Boolean(selectedComment)),
     title: "AÇÕES DO GIT · ISSUES",
     buildActions: () =>
       issuePaletteActions({

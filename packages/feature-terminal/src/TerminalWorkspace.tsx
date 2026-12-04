@@ -12,6 +12,7 @@ import { useNotifications } from "@xupon/tuiminal-core/notifications/index"
 import { COLORS, getUiSettings } from "@xupon/tuiminal-core/settings/theme"
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { useAgentDetection } from "./hooks/use-agent-detection"
+import { useAgentColors } from "./hooks/use-agent-colors"
 import { useAgentSounds } from "./hooks/use-agent-sounds"
 import { useAgentNotifications } from "./hooks/use-agent-notifications"
 import { useAgentResumeThreads } from "./hooks/use-agent-resume-threads"
@@ -97,7 +98,7 @@ function TermAgentsContent({
   tutorial?: { targetId: string | null } | null
 }) {
   const { notify } = useNotifications()
-  const terminalPaletteSequence = useTerminalPalette()
+  const terminalPalette = useTerminalPalette()
   const dimensions = useTerminalDimensions()
   const sidebarWidth = Math.max(16, Math.min(32, Math.floor(dimensions.width * 0.22)))
   const workspaceRef = useRef<BoxRenderable | null>(null)
@@ -141,10 +142,7 @@ function TermAgentsContent({
     selectLiveDiffProject,
   } = useTerminalCompanions(terminal)
   const externalSessions = useExternalTerminals()
-  const sidebarSessions = useMemo(
-    () => [...sessions, ...externalSessions],
-    [externalSessions, sessions],
-  )
+  const sidebarSessions = useAgentColors(sessions, externalSessions)
   const {
     folders,
     collapsedFolderIds,
@@ -817,12 +815,14 @@ function TermAgentsContent({
             />
           )}
           <TerminalPanes
-            sessions={sessions}
+            // Managed panes precede external metadata-only sessions in this list.
+            sessions={sidebarSessions.slice(0, sessions.length)}
             activeSession={activeSession}
             activeSessionId={activeSessionId}
             toolActive={active}
             appearanceKey={appearanceKey}
-            paletteSequence={terminalPaletteSequence}
+            paletteSequence={terminalPalette.sequence}
+            terminalBackground={terminalPalette.backgroundColor}
             contexts={terminalContexts}
             syncStatuses={projectSync.statuses}
             masterKey={masterKey}

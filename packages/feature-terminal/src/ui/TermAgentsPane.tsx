@@ -1,24 +1,11 @@
-import { WorkspaceRepaintBoundary } from "@xupon/tuiminal-core/ui/workspace-repaint"
 import { type BoxRenderable, EmbeddedTerminalRenderable } from "@opentui/core"
 import { extend } from "@opentui/react"
 import { COLORS } from "@xupon/tuiminal-core/settings/theme"
 import { PlasmaLoadingOverlay } from "@xupon/tuiminal-core/ui/PlasmaLoadingOverlay"
+import { WorkspaceRepaintBoundary } from "@xupon/tuiminal-core/ui/workspace-repaint"
 import { memo, useEffect, useRef, useState } from "react"
 import { terminalFocusTargetKey } from "../model/focus-selection"
 import { AgentMessageHistoryPanel } from "./AgentMessageHistoryPanel"
-import {
-  type TermAgentsPaneProps,
-  liveDiffContainerStyle,
-  liveDiffHeights,
-  measuresPane,
-  messageHistoryHeights,
-  paneContextActive,
-  paneContextWidth,
-  paneLiveDiffWidths,
-  remoteSetupHeights,
-  sameTerminalPane,
-  terminalContentWidth,
-} from "./term-agents-pane-layout"
 import { LiveDiffPanel } from "./LiveDiffPanel"
 import { RemoteCodexUpdateCompanion } from "./RemoteCodexUpdateCompanion"
 import { RemoteServerSetupPanel } from "./RemoteServerSetupPanel"
@@ -29,11 +16,26 @@ import {
   terminalPaneAreaHeight,
 } from "./TerminalContextTags"
 import { TerminalFocusSelection } from "./TerminalFocusSelection"
+import {
+  liveDiffContainerStyle,
+  liveDiffHeights,
+  measuresPane,
+  messageHistoryHeights,
+  paneContextActive,
+  paneContextWidth,
+  paneLiveDiffWidths,
+  remoteSetupHeights,
+  sameTerminalPane,
+  type TermAgentsPaneProps,
+  terminalContentWidth,
+} from "./term-agents-pane-layout"
+import { TerminalPaneRenderable } from "./terminal-pane-renderable"
 
-extend({ "embedded-terminal": EmbeddedTerminalRenderable })
+extend({ "embedded-terminal": EmbeddedTerminalRenderable, "terminal-pane": TerminalPaneRenderable })
 declare module "@opentui/react" {
   interface OpenTUIComponents {
     "embedded-terminal": typeof EmbeddedTerminalRenderable
+    "terminal-pane": typeof TerminalPaneRenderable
   }
 }
 
@@ -45,12 +47,30 @@ function hasTerminalCompanion(session: PaneProps["session"]) {
   return Boolean(session.remoteSetup ?? session.remoteCodexUpdate)
 }
 
+function TerminalAgentLoading({ session }: Pick<PaneProps, "session">) {
+  return (
+    <PlasmaLoadingOverlay
+      id={`terminal-pane-start-loader-${session.id}`}
+      active={session.status === "starting" && Boolean(session.agentLaunch)}
+      label={session.reconnecting ? "Reabrindo conversa…" : "Iniciando agente…"}
+      {...(session.reconnecting
+        ? {
+            detail: "Sem conexão há 3 minutos. Reiniciando o agente e retomando a mesma conversa.",
+          }
+        : {})}
+      accent={COLORS.terminal}
+      background={COLORS.canvas}
+    />
+  )
+}
+
 export const TermAgentsPane = memo(function TermAgentsPane({
   session,
   active,
   toolActive,
   visible,
   paletteSequence,
+  terminalBackground,
   context,
   syncStatus,
   masterKey = "Ctrl+B",
@@ -70,7 +90,7 @@ export const TermAgentsPane = memo(function TermAgentsPane({
   onRetryRemoteCodex,
   focusSelection,
 }: PaneProps) {
-  const terminalRef = useRef<EmbeddedTerminalRenderable | null>(null)
+  const terminalRef = useRef<TerminalPaneRenderable | null>(null)
   const frameRef = useRef<BoxRenderable | null>(null)
   const [frameHeight, setFrameHeight] = useState(0)
   const [frameWidth, setFrameWidth] = useState(0)
@@ -172,7 +192,9 @@ export const TermAgentsPane = memo(function TermAgentsPane({
         <box
           ref={frameRef}
           id={`terminal-pane-frame-${session.id}`}
-          onMouseDown={() => onActivate(session.id)}
+          onMouseDown={(event) => {
+            if (event.target !== terminalRef.current) onActivate(session.id)
+          }}
           onSizeChange={function (this: BoxRenderable) {
             if (!measureFrame) return
             setFrameHeight((current) => (current === this.height ? current : this.height))
@@ -203,6 +225,7 @@ export const TermAgentsPane = memo(function TermAgentsPane({
           >
             <TerminalPaneMetadata
               sessionId={session.id}
+              backgroundColor={session.agentColor ?? terminalBackground}
               context={context}
               sync={syncStatus}
               agentOrigin={agentOrigin}
@@ -228,23 +251,17 @@ export const TermAgentsPane = memo(function TermAgentsPane({
                 position: "relative",
               }}
             >
-              <embedded-terminal
+              <terminal-pane
                 ref={terminalRef}
                 id={`term-agents-${session.id}`}
                 maxScrollback={5_000}
                 selectable
                 onData={(data) => onInput(session.id, data)}
                 onTerminalResize={(columns, rows) => onResize(session.id, columns, rows)}
-                onMouseDown={() => onActivate(session.id)}
+                onPaneActivate={() => onActivate(session.id)}
                 style={{ width: "100%", height: "100%", minHeight: 1, flexGrow: 1, flexShrink: 1 }}
               />
-              <PlasmaLoadingOverlay
-                id={`terminal-pane-start-loader-${session.id}`}
-                active={session.status === "starting" && Boolean(session.agentLaunch)}
-                label="Iniciando agente…"
-                accent={COLORS.terminal}
-                background={COLORS.canvas}
-              />
+              <TerminalAgentLoading session={session} />
               {focusSelection && (
                 <TerminalFocusSelection
                   target={terminalFocusTarget}

@@ -1,3 +1,4 @@
+import { formatShortcutHints } from "@xupon/tuiminal-core/keyboard/bindings"
 import { Button } from "@tuiparts/react/button"
 import { COLORS } from "@xupon/tuiminal-core/settings/theme"
 import { formatUiDateTime, translateUi, truncateDisplay } from "@xupon/tuiminal-core/i18n/index"
@@ -175,20 +176,22 @@ function CommitsContent({
       {details.commits.map((commit, index) => (
         <Button
           key={commit.sha}
-          height={2}
+          id={`git-pr-commits-${index}`}
+          width="100%"
+          flexShrink={0}
           onPress={() => {
             onSelect(index)
             onCopySha(commit.sha)
           }}
         >
-          <box style={{ height: 2, width: "100%" }}>
+          <box style={{ width: "100%" }}>
             <text
               content={`${index === selectedIndex ? "▶" : " "} ${commit.sha.slice(0, 10)}  ${truncateDisplay(commit.headline, width - 16)}`}
-              style={{ fg: index === selectedIndex ? COLORS.text : COLORS.muted }}
+              style={{ flexShrink: 0, fg: index === selectedIndex ? COLORS.text : COLORS.muted }}
             />
             <text
-              content={`  @${commit.author.login} · ${formatUiDateTime(commit.authoredAt, { dateStyle: "short", timeStyle: "short" })} · ${translateUi("[Y] copiar SHA · [D] abrir diff")}`}
-              style={{ fg: COLORS.muted }}
+              content={`  @${commit.author.login} · ${formatUiDateTime(commit.authoredAt, { dateStyle: "short", timeStyle: "short" })} · ${formatShortcutHints("git", "pull-request-commits", translateUi("[Y] copiar SHA · [D] abrir diff"))}`}
+              style={{ flexShrink: 0, fg: COLORS.muted }}
             />
           </box>
         </Button>
@@ -223,7 +226,12 @@ function FilesContent({
   return (
     <box style={{ width: "100%" }}>
       {details.files.map((file, index) => (
-        <Button key={file.path} height={1} onPress={() => onSelect(index)}>
+        <Button
+          key={file.path}
+          id={`git-pr-files-${index}`}
+          height={1}
+          onPress={() => onSelect(index)}
+        >
           <text
             content={`${index === selectedIndex ? "▶" : " "} ${truncateDisplay(file.path, width - 22)}  +${file.additions}/-${file.deletions}  ${file.changeType}`}
             style={{ fg: index === selectedIndex ? COLORS.text : COLORS.muted }}

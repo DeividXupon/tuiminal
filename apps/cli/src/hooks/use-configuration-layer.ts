@@ -1,5 +1,4 @@
 import type { KeyEvent } from "@opentui/core"
-import { useCallback, useMemo, useRef, useState } from "react"
 import { useNotificationFromValue } from "@xupon/tuiminal-core/notifications/index"
 import {
   getUiSettings,
@@ -8,13 +7,14 @@ import {
   updateUiSettings,
 } from "@xupon/tuiminal-core/settings/theme"
 import type { GitConfigurationTab } from "@xupon/tuiminal-feature-git"
+import { useCallback, useMemo, useRef, useState } from "react"
 import {
+  type ConfigurationContext,
+  type ConfigurationSection,
   configurationSectionForGitTab,
   configurationSectionsForContext,
   isGitConfigurationSection,
   normalizeConfigurationSectionForContext,
-  type ConfigurationContext,
-  type ConfigurationSection,
 } from "../model/configuration-context"
 import { configurationSettingPatch } from "../model/configuration-options"
 
@@ -98,7 +98,7 @@ export function useConfigurationLayer(context: ConfigurationContext) {
     focusedSectionRef.current = next
     setSection(next)
     setFocusedSection(next)
-    setNavigationActive(isGitConfigurationSection(next))
+    setNavigationActive(isGitConfigurationSection(next) || next === "terminalTts")
   }, [])
 
   const reset = useCallback(() => {
@@ -149,7 +149,11 @@ export function useConfigurationLayer(context: ConfigurationContext) {
   const handleKey = useCallback(
     (key: KeyEvent, onActivate: (section: ConfigurationSection) => void) => {
       if (!open) return false
-      if (!navigationActive && isGitConfigurationSection(sectionRef.current)) return true
+      if (
+        !navigationActive &&
+        (isGitConfigurationSection(sectionRef.current) || sectionRef.current === "terminalTts")
+      )
+        return true
       key.preventDefault()
       const action = (navigationActive ? NAVIGATION_KEY_ACTIONS : DETAIL_KEY_ACTIONS)[key.name]
       runConfigurationKeyAction(action, {

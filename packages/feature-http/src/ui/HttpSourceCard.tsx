@@ -67,9 +67,23 @@ export function HttpSourceCard({
         </box>
         <box id={`http-source-${source}`} height={1} flexShrink={0} marginBottom={compact ? 0 : 1}>
           <ShortcutText
-            content={translateUi(
-              loading ? "Carregando Postman..." : local ? "[L] Abrir local" : "[P] Abrir Postman",
-            )}
+            shortcutRef={
+              loading
+                ? undefined
+                : {
+                    tool: "http",
+                    context: "source-picker",
+                    action: local ? "selectLocal" : "selectPostman",
+                  }
+            }
+            content={
+              loading
+                ? translateUi("Carregando Postman...")
+                : translateUi(local ? "[L] Abrir local" : "[P] Abrir Postman").replace(
+                    /^\[[^\]]+\]\s*/,
+                    "",
+                  )
+            }
             style={{ fg: accent, bg: background }}
           />
         </box>

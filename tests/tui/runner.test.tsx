@@ -66,7 +66,7 @@ describe("Runner TUI behavior", () => {
       for (const shortcut of ["[Alt+1]", "[Alt+2]", "[Alt+4]", "[Alt+5]"]) {
         expect(frame).toContain(shortcut)
       }
-      expect(frame).toContain("[N] EXECUTAR EM OUTRO PROJETO…")
+      expect(frame).toContain("[N] Nova aba")
       expect(colorOf("[N]")).toEqual(RGBA.fromHex(BRAND_COLOR).toInts())
       expect(frame).not.toMatch(/pomodoro/i)
       expect(frame).not.toContain("[!]")
@@ -131,7 +131,7 @@ describe("Runner TUI behavior", () => {
   test("N opens projects, plus remains text in inputs, and multi view preserves commands", async () => {
     tui = await testRender(<Runner active />, { width: 140, height: 36, kittyKeyboard: true })
     await settle(() => tui?.renderer.currentFocusedRenderable?.id === "runner-command-list")
-    expect(tui.captureCharFrame()).toContain("LOG DO PROCESSO")
+    expect(tui.captureCharFrame()).toContain("npm run test")
     expect(tui.captureCharFrame()).not.toContain("▣ MULTI")
     await key("n")
     await settle(() => tui?.captureCharFrame().includes("PROCURAR NOS ARQUIVOS") ?? false)
@@ -147,8 +147,8 @@ describe("Runner TUI behavior", () => {
     expect(tui.renderer.currentFocusedRenderable?.id).toBe("runner-command-input")
     await key("ESCAPE")
     await key("m", true)
-    expect(tui.captureCharFrame()).toContain("MULTI")
-    expect(tui.captureCharFrame()).toContain("COMANDOS")
+    expect(tui.captureCharFrame()).toContain("[Shift+M] Único")
+    expect(tui.captureCharFrame()).toContain("Comandos")
     await key("n")
     await settle(() => tui?.captureCharFrame().includes("PROCURAR NOS ARQUIVOS") ?? false)
     expect(tui.captureCharFrame()).toContain("PROJETOS")
@@ -172,7 +172,7 @@ describe("Runner TUI behavior", () => {
       try {
         tui = await testRender(<Runner active />, { width, height: 36 })
         await settle(() => tui?.renderer.currentFocusedRenderable?.id === "runner-command-list")
-        expect(tui.captureCharFrame()).toContain("[↵/Spc]")
+        expect(tui.captureCharFrame()).toContain("[Enter]")
         expect(tui.captureCharFrame()).not.toMatch(/grupo/i)
         expect(tui.captureCharFrame()).not.toContain("⇧K")
         expect(tui.renderer.root.findDescendantById("runner-footer-new")).toBeUndefined()
@@ -221,25 +221,22 @@ describe("Runner TUI behavior", () => {
         await key(" ")
         await settle(() => spawn.mock.calls.length === 1)
         expect(spawn.mock.calls[0]?.[1].id).toBe("package:test")
-        if (width < 100) await key("TAB")
         await settle(() => tui?.renderer.currentFocusedRenderable?.id === "runner-command-list")
         await key("p")
         await settle(() => tui?.renderer.currentFocusedRenderable?.id === "runner-process-list")
-        await key(" ")
         expect(spawn).toHaveBeenCalledTimes(1)
         await key("p")
         await settle(() => tui?.renderer.currentFocusedRenderable?.id === "runner-command-list")
         await key("k", false, false, true)
         expect(stops).toBe(0)
-        expect(tui.captureCharFrame()).toContain("[↵/Spc] Parar")
+        expect(tui.captureCharFrame()).toContain("[Enter] Parar")
         await key(" ")
         await settle(() => stops === 1)
         expect(spawn).toHaveBeenCalledTimes(1)
-        expect(tui.captureCharFrame()).toContain("[↵/Spc] Rodar")
+        expect(tui.captureCharFrame()).toContain("[Enter] Rodar")
 
         await key("RETURN")
         await settle(() => spawn.mock.calls.length === 2)
-        if (width < 100) await key("TAB")
         await settle(() => tui?.renderer.currentFocusedRenderable?.id === "runner-command-list")
         await key("RETURN")
         await settle(() => stops === 2)
@@ -262,7 +259,7 @@ describe("Runner TUI behavior", () => {
     const panel = tui.renderer.root.findDescendantById("runner-command-panel")
     if (!panel) throw new Error("Painel de comandos ausente")
 
-    for (const id of ["runner-command-mode", "runner-active-mode", "runner-scan"]) {
+    for (const id of ["runner-command-mode", "runner-active-mode", "runner-flows-mode"]) {
       const target = tui.renderer.root.findDescendantById(id)
       expect(target, `${id} ausente`).toBeDefined()
       expect((target?.screenX ?? 0) + (target?.width ?? 0)).toBeLessThanOrEqual(

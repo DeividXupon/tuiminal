@@ -112,7 +112,10 @@ export function tuiActionBenchmarks({
         if (multiOpen) {
           await focus("runner-command-list")
           await act(async () => tui.mockInput.pressKey("m", { shift: true }))
-          await tui.renderOnce()
+          await waitForUi(
+            () => tui.captureCharFrame().includes("[Shift+M] Multi"),
+            "Runner single view",
+          )
           multiOpen = false
         }
         await focus("runner-command-list")
@@ -120,14 +123,14 @@ export function tuiActionBenchmarks({
       run: async () => {
         await act(async () => tui.mockInput.pressKey("m", { shift: true }))
         const frame = await waitForUi(
-          () => tui.captureCharFrame().includes("MULTI"),
+          () => tui.captureCharFrame().includes("[Shift+M] Single"),
           "Runner multi view",
         )
         multiOpen = true
         return frame
       },
       verify: (frame) => {
-        if (!frame.includes("MULTI")) throw new Error("Runner multi view is missing")
+        if (!frame.includes("[Shift+M] Single")) throw new Error("Runner multi view is missing")
       },
     }),
   )

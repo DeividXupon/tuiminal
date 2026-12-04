@@ -1,9 +1,10 @@
-import type { OpenCodeActivity, OpenCodeHydration } from "./opencode-api"
+import { type OpenCodeActivity, type OpenCodeHydration, openCodeObject } from "./opencode-api"
 import {
   openCodeEventActivity,
   openCodeEventState,
   openCodeEventTool,
   openCodeToolActivity,
+  unwrapOpenCodeEvent,
 } from "./opencode-events"
 
 export type OpenCodeLiveState = Pick<
@@ -11,17 +12,33 @@ export type OpenCodeLiveState = Pick<
   "activity" | "state" | "waitingOnApproval"
 > & {
   toolActivities: Map<string, OpenCodeActivity>
+  pendingInputs: Set<string>
   settled: boolean
 }
 
-function eventClearsApproval(type: unknown) {
-  return [
-    "permission.replied",
-    "permission.updated",
-    "question.replied",
-    "form.replied",
-    "form.cancelled",
-  ].includes(String(type))
+function observeInput(observed: OpenCodeLiveState, value: unknown, type: unknown) {
+  const event = unwrapOpenCodeEvent(value)
+  const data = openCodeObject(event?.properties) ?? openCodeObject(event?.data)
+  const form = openCodeObject(data?.form)
+  const id = data?.requestID ?? data?.formID ?? data?.id ?? form?.id
+  const family = String(type).split(".")[0]
+  const key = `${family}:${typeof id === "string" ? id : "unknown"}`
+  if (["permission.asked", "question.asked", "form.created"].includes(String(type))) {
+    observed.pendingInputs.add(key)
+  } else if (
+    [
+      "permission.replied",
+      "permission.updated",
+      "question.replied",
+      "question.rejected",
+      "form.replied",
+      "form.cancelled",
+    ].includes(String(type))
+  ) {
+    const removed = observed.pendingInputs.delete(key)
+    const legacy = observed.pendingInputs.delete(`${family}:unknown`)
+    if ((removed || legacy) && observed.state === "blocked") observed.state = "working"
+  }
 }
 
 function rememberToolActivity(observed: OpenCodeLiveState, id: string, name: string) {
@@ -39,13 +56,12 @@ export function applyOpenCodeLiveEvent(
   eventType: unknown,
 ) {
   const state = openCodeEventState(value)
+  observeInput(observed, value, eventType)
   if (state) {
     observed.state = state
-    observed.waitingOnApproval = state === "blocked"
     if (state === "working") observed.settled = false
     else if (state === "done" || state === "unknown") observed.settled = true
   }
-  if (eventClearsApproval(eventType)) observed.waitingOnApproval = false
 
   const tool = openCodeEventTool(value)
   if (tool?.id && tool.name) rememberToolActivity(observed, tool.id, tool.name)
@@ -59,5 +75,10 @@ export function applyOpenCodeLiveEvent(
     observed.state = "working"
     observed.settled = false
   } else if (observed.state !== "working") observed.activity = null
-  if (state === "done" || state === "idle" || state === "unknown") observed.toolActivities.clear()
+  if (state === "done" || state === "idle" || state === "unknown") {
+    observed.toolActivities.clear()
+    observed.pendingInputs.clear()
+  }
+  observed.waitingOnApproval = observed.pendingInputs.size > 0
+  if (observed.waitingOnApproval) observed.state = "blocked"
 }

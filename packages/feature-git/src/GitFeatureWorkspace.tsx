@@ -1,6 +1,6 @@
-import { withShortcutContext } from "@xupon/tuiminal-core/keyboard/react"
+import { useActiveKeyboard, withShortcutContext } from "@xupon/tuiminal-core/keyboard/react"
 import { useRenderer } from "@opentui/react"
-import { useConfiguredKeyboard as useKeyboard } from "@xupon/tuiminal-core/keyboard/react"
+import { shortcutMatches } from "@xupon/tuiminal-core/keyboard/bindings"
 import { useState } from "react"
 import { ownsKeyboardFocus } from "@xupon/tuiminal-core/keyboard/scope"
 import { LAYOUT } from "@xupon/tuiminal-core/settings/theme"
@@ -13,12 +13,9 @@ import { useLocalGitTargetRoot } from "./hooks/use-local-git-target-root"
 import { InboxWorkspace } from "./InboxWorkspace"
 import { IssuesWorkspace } from "./IssuesWorkspace"
 import { gitKeyboardScope } from "./keyboard"
-import {
-  DEFAULT_GIT_WORKSPACE_TAB,
-  type GitWorkspaceTab,
-  gitWorkspaceTabForKey,
-} from "./model/workspace"
+import { DEFAULT_GIT_WORKSPACE_TAB, type GitWorkspaceTab } from "./model/workspace"
 import { PullRequestsWorkspace } from "./PullRequestsWorkspace"
+import { setSelectedLocalGitRoot } from "./services/local-target-selection"
 import { GitTutorialDemo } from "./tutorial/GitTutorialDemo"
 import { useGitBrowser } from "./ui/browser/useGitBrowser"
 
@@ -98,9 +95,7 @@ function GitInteractiveWorkspace({
   const [compareMounted, setCompareMounted] = useState(false)
   const [localMode, setLocalMode] = useState<GitLocalMode>("diffs")
   const [baseRefreshRequest, setBaseRefreshRequest] = useState(0)
-  const [paletteProjectRevision, setPaletteProjectRevision] = useState(0)
-  // Both revisions only increase, so their sum changes whenever either source changes.
-  const localTargetRoot = useLocalGitTargetRoot(localConfigurationRevision + paletteProjectRevision)
+  const localTargetRoot = useLocalGitTargetRoot()
   const browser = useGitBrowser()
   const workspaceActive = active && !browser.modalOpen
   const identity = useGitHubNavigationIdentity(activeTab, configurationRevision)
@@ -117,22 +112,33 @@ function GitInteractiveWorkspace({
     setLocalMode((current) => (current === "diffs" ? "compare" : "diffs"))
   }
 
-  useKeyboard((key) => {
-    if (!workspaceActive || key.ctrl || key.meta || key.super) return
+  useActiveKeyboard((key) => {
+    if (!workspaceActive || key.defaultPrevented) return
     const focusedId = renderer.currentFocusedRenderable?.id ?? ""
-    if (ownsKeyboardFocus(gitKeyboardScope, focusedId)) return
-    if (activeTab === "base" && localMode === "diffs" && key.name === "c") {
+    if (
+      ownsKeyboardFocus(gitKeyboardScope, focusedId) ||
+      focusedId.startsWith("git-partial-stage-")
+    )
+      return
+    if (activeTab === "base" && shortcutMatches("git", "workspace", "toggleCompare", key)) {
       key.preventDefault()
       key.stopPropagation()
       toggleLocalMode()
       return
     }
-    const tab = gitWorkspaceTabForKey(key.name)
+    const tab = (
+      [
+        ["showDiffs", "base"],
+        ["showPullRequests", "pr"],
+        ["showIssues", "issues"],
+        ["showInbox", "inbox"],
+      ] as const
+    ).find(([action]) => shortcutMatches("git", "workspace", action, key))?.[1]
     if (!tab) return
     key.preventDefault()
     key.stopPropagation()
     selectTab(tab)
-  })
+  }, workspaceActive)
 
   return (
     <box id="git-workspace" style={{ flexGrow: 1, backgroundColor: LAYOUT.workspaceBackground }}>
@@ -150,14 +156,14 @@ function GitInteractiveWorkspace({
       <MountedGitWorkspace mounted selected={activeTab === "base" && localMode === "diffs"}>
         <GitBaseWorkspace
           active={workspaceActive && activeTab === "base" && localMode === "diffs"}
-          refreshRequest={baseRefreshRequest}
+          refreshRequest={baseRefreshRequest + localConfigurationRevision}
           targetDirectory={localTargetRoot}
           onOpenLocalConfiguration={onOpenLocalConfiguration}
           onNavigate={(target) => {
             if (target === "compare") toggleLocalMode()
             else selectTab(target)
           }}
-          onProjectChanged={() => setPaletteProjectRevision((current) => current + 1)}
+          onProjectChanged={setSelectedLocalGitRoot}
         />
       </MountedGitWorkspace>
       <MountedGitWorkspace

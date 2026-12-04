@@ -53,6 +53,7 @@ export function agentPresentation(
   state: AgentState,
   frame = 0,
   activity: AgentActivity | null = null,
+  identityColor?: string,
 ) {
   const activityLabel = state === "working" && activity ? ACTIVITIES[activity] : undefined
   return {
@@ -64,12 +65,14 @@ export function agentPresentation(
     shortLabel: translateUi(activityLabel ?? SHORT_STATES[state]),
     color:
       state === "blocked"
-        ? COLORS.warning
+        ? (identityColor ?? COLORS.warning)
         : state === "done"
-          ? COLORS.success
+          ? (identityColor ?? COLORS.success)
           : state === "working"
-            ? COLORS.terminal
-            : COLORS.muted,
+            ? (identityColor ?? COLORS.terminal)
+            : state === "idle"
+              ? (identityColor ?? COLORS.muted)
+              : COLORS.muted,
   }
 }
 

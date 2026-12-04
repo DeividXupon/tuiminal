@@ -30,7 +30,6 @@ export function HttpSourceClient({
   const [source, setSource] = useState<HttpSourceMode | null>(null)
   const [restored, setRestored] = useState<HttpRestoredPostmanWorkspace>()
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState("")
   const generation = useRef(0)
   const pending = useRef(false)
   const { notify } = useNotifications()
@@ -55,7 +54,6 @@ export function HttpSourceClient({
   const select = async (selected: HttpSourceMode) => {
     if (selected === "postman" && pending.current) return
     const token = ++generation.current
-    setError("")
     setRestored(undefined)
     pending.current = selected === "postman"
     setLoading(pending.current)
@@ -66,7 +64,11 @@ export function HttpSourceClient({
       openWorkspace(result)
     } catch (cause) {
       if (token === generation.current)
-        setError(cause instanceof Error ? cause.message : String(cause))
+        notify({
+          source: "HTTP",
+          kind: "error",
+          message: cause instanceof Error ? cause.message : String(cause),
+        })
     } finally {
       if (token === generation.current) {
         pending.current = false
@@ -79,7 +81,6 @@ export function HttpSourceClient({
       <HttpSourcePicker
         active={active}
         loading={loading}
-        error={error}
         onSelect={(selected) => void select(selected)}
       />
     )

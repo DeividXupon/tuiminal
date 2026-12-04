@@ -27,6 +27,7 @@ export type TmuxPaneInfo = TmuxPaneTarget & {
   paneIndex: number
   command: string
   panePid: number | null
+  dead?: boolean
   cwd: string
   paneTitle?: string
   sidebar?: boolean
@@ -41,7 +42,7 @@ export const TMUX_SIDEBAR_MUTATION_OPTION = "@tuiminal_sidebar_mutation"
 export const TMUX_TERMINAL_ID_OPTION = "@tuiminal_terminal_id"
 export const TMUX_TERMINAL_KIND_OPTION = "@tuiminal_terminal_kind"
 
-export const TMUX_PANE_FORMAT = `#{socket_path}\t#{session_id}\t#{session_name}\t#{window_id}\t#{window_index}\t#{window_name}\t#{pane_id}\t#{pane_index}\t#{pane_current_command}\t#{pane_pid}\t#{${TMUX_SIDEBAR_OPTION}}\t#{=1024:pane_start_command}\t#{=512:pane_title}\t#{${TMUX_TERMINAL_ID_OPTION}}\tterminal-kind=#{${TMUX_TERMINAL_KIND_OPTION}}\t#{pane_current_path}`
+export const TMUX_PANE_FORMAT = `#{socket_path}\t#{session_id}\t#{session_name}\t#{window_id}\t#{window_index}\t#{window_name}\t#{pane_id}\t#{pane_index}\t#{pane_current_command}\t#{pane_pid}\t#{${TMUX_SIDEBAR_OPTION}}\t#{=1024:pane_start_command}\t#{=512:pane_title}\t#{${TMUX_TERMINAL_ID_OPTION}}\tterminal-kind=#{${TMUX_TERMINAL_KIND_OPTION}}\tpane-dead=#{pane_dead}\t#{pane_current_path}`
 
 function validTmuxPaneFields(fields: string[]) {
   const [socket, sessionId, name, windowId, window, , paneId, pane] = fields
@@ -59,6 +60,8 @@ function validTmuxPaneFields(fields: string[]) {
 function tmuxPaneMetadata(fields: string[]) {
   const terminalKindField = fields[14]
   const extendedWithTerminalKind = terminalKindField?.startsWith("terminal-kind=") ?? false
+  const paneDeadField = extendedWithTerminalKind ? fields[15] : undefined
+  const extendedWithPaneDead = paneDeadField?.startsWith("pane-dead=") ?? false
   const extendedWithPersistentId = extendedWithTerminalKind || fields.length >= 15
   const extended = fields.length >= 14
   const terminalKindValue = extendedWithTerminalKind
@@ -66,15 +69,18 @@ function tmuxPaneMetadata(fields: string[]) {
     : ""
   const terminalKind: TmuxTerminalKind | undefined =
     terminalKindValue === "shell" || terminalKindValue === "custom" ? terminalKindValue : undefined
+  let pathStart = extended ? 13 : 10
+  if (extendedWithPersistentId) pathStart += 1
+  if (extendedWithTerminalKind) pathStart += 1
+  if (extendedWithPaneDead) pathStart += 1
   return {
     sidebar: extended ? fields[10] : "",
     startCommand: extended ? fields[11] : "",
     paneTitle: extended ? fields[12] : "",
     persistentId: extendedWithPersistentId ? fields[13] : "",
     terminalKind,
-    path: fields.slice(
-      extendedWithTerminalKind ? 15 : extendedWithPersistentId ? 14 : extended ? 13 : 10,
-    ),
+    dead: paneDeadField === "pane-dead=1",
+    path: fields.slice(pathStart),
   }
 }
 
@@ -82,7 +88,7 @@ function parseTmuxPaneLine(line: string): TmuxPaneInfo | null {
   const fields = line.split("\t")
   if (!validTmuxPaneFields(fields)) return null
   const [socket, sessionId, name, windowId, window, windowName, paneId, pane, command, pid] = fields
-  const { sidebar, startCommand, paneTitle, persistentId, terminalKind, path } =
+  const { sidebar, startCommand, paneTitle, persistentId, terminalKind, dead, path } =
     tmuxPaneMetadata(fields)
   const panePid = Number(pid)
   return {
@@ -96,6 +102,7 @@ function parseTmuxPaneLine(line: string): TmuxPaneInfo | null {
     paneIndex: Number(pane),
     command: command ?? "",
     panePid: Number.isSafeInteger(panePid) && panePid > 0 ? panePid : null,
+    ...(dead ? { dead: true } : {}),
     ...(paneTitle ? { paneTitle } : {}),
     ...(persistentId ? { persistentId } : {}),
     ...(terminalKind ? { terminalKind } : {}),

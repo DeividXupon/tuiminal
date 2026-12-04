@@ -98,5 +98,10 @@ export function useRunnerPlans({ projectRoot, commands, launchCommand, notify }:
       .filter(([key]) => key.startsWith(`${projectRoot}\n`))
       .map(([key, run]) => [key.slice(projectRoot.length + 1), [...run.states.entries()]]),
   )
-  return { runCommand, runTargets, runFlow, stopFlow, restartFlow, flowStates }
+  const activeFlowIds = new Set(
+    [...flows.current]
+      .filter(([key, run]) => key.startsWith(`${projectRoot}\n`) && run.active)
+      .map(([key]) => key.slice(projectRoot.length + 1)),
+  )
+  return { runCommand, runTargets, runFlow, stopFlow, restartFlow, flowStates, activeFlowIds }
 }

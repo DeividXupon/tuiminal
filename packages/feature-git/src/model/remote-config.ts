@@ -7,15 +7,32 @@ type RemoteSection<Column extends string, Sort extends string> = {
   limit?: number
 }
 
-type RemoteProfile<Column extends string, Sort extends string> = {
+export type RemoteRepositoryScope = {
   host: string
   repositories: string[]
-  sections: RemoteSection<Column, Sort>[]
-  previewPosition?: "auto" | "right" | "bottom"
+}
+
+type PreviewPosition = "normal" | "inverted"
+
+export type RemotePreviewSettings = {
+  open: boolean
+  position: PreviewPosition
+  mobilePosition: PreviewPosition
+  widthRatio: number
+  mobileHeightRatio: number
+}
+
+export const DEFAULT_REMOTE_PREVIEW: RemotePreviewSettings = {
+  open: true,
+  position: "normal",
+  mobilePosition: "normal",
+  widthRatio: 0.45,
+  mobileHeightRatio: 0.5,
 }
 
 type RemoteConfigOptions<Column extends string, Sort extends string> = {
   defaultSections: readonly RemoteSection<Column, Sort>[]
+  defaultPreview: RemotePreviewSettings
   previousDefaultSets: readonly (readonly RemoteSection<Column, Sort>[])[]
   columns: readonly Column[]
   sorts: readonly Sort[]
@@ -32,6 +49,22 @@ function boundedNumber(value: unknown, fallback: number, minimum: number, maximu
   return typeof value === "number" && Number.isFinite(value)
     ? Math.min(maximum, Math.max(minimum, value))
     : fallback
+}
+
+function previewSettings(value: unknown, defaults: RemotePreviewSettings): RemotePreviewSettings {
+  const preview = configObject(value)
+  return {
+    open: preview?.open !== false,
+    position: preview?.position === "inverted" ? "inverted" : "normal",
+    mobilePosition: preview?.mobilePosition === "inverted" ? "inverted" : "normal",
+    widthRatio: boundedNumber(preview?.widthRatio, defaults.widthRatio, 0.25, 0.7),
+    mobileHeightRatio: boundedNumber(
+      preview?.mobileHeightRatio,
+      defaults.mobileHeightRatio,
+      0.3,
+      0.7,
+    ),
+  }
 }
 
 function sectionOptions<Column extends string, Sort extends string>(
@@ -65,7 +98,7 @@ function sectionsValue<Column extends string, Sort extends string>(
 ): RemoteSection<Column, Sort>[] {
   if (!Array.isArray(value)) return options.defaultSections.map((section) => ({ ...section }))
   const identifiers = new Set<string>()
-  const sections = value.flatMap((entry) => {
+  return value.flatMap((entry) => {
     const section = configObject(entry)
     const id = typeof section?.id === "string" ? section.id.trim() : ""
     const title = typeof section?.title === "string" ? section.title.trim() : ""
@@ -74,65 +107,73 @@ function sectionsValue<Column extends string, Sort extends string>(
     identifiers.add(id)
     return [{ id, title, query, ...sectionOptions(section, options) }]
   })
-  const isPreviousDefault = options.previousDefaultSets.some(
-    (defaults) =>
-      sections.length === defaults.length &&
-      sections.every((section, index) => {
-        const previous = defaults[index]
-        return (
-          previous?.id === section.id &&
-          previous.title === section.title &&
-          previous.query === section.query &&
-          section.columns === undefined &&
-          section.sort === undefined &&
-          section.limit === undefined
-        )
-      }),
-  )
-  return isPreviousDefault ? options.defaultSections.map((section) => ({ ...section })) : sections
 }
 
-function profileValue<Column extends string, Sort extends string>(
+function repositoryScopeValue<Column extends string, Sort extends string>(
   value: unknown,
   defaultHost: string,
   options: RemoteConfigOptions<Column, Sort>,
-): RemoteProfile<Column, Sort> | null {
-  const profile = configObject(value)
-  if (!profile) return null
-  const repositories = Array.isArray(profile.repositories)
-    ? profile.repositories.filter(
+): RemoteRepositoryScope | null {
+  const scope = configObject(value)
+  if (!scope) return null
+  const repositories = Array.isArray(scope.repositories)
+    ? scope.repositories.filter(
         (repository): repository is string =>
           typeof repository === "string" && options.validRepository(repository),
       )
     : []
-  const sections = sectionsValue(profile.sections, options)
   return {
-    host:
-      typeof profile.host === "string" && profile.host.trim() ? profile.host.trim() : defaultHost,
+    host: typeof scope.host === "string" && scope.host.trim() ? scope.host.trim() : defaultHost,
     repositories: [...new Set(repositories)],
-    sections: sections.length
-      ? sections
-      : options.defaultSections.map((section) => ({ ...section })),
-    ...(profile.previewPosition === "right" || profile.previewPosition === "bottom"
-      ? { previewPosition: profile.previewPosition }
-      : profile.previewPosition === "auto"
-        ? { previewPosition: "auto" as const }
-        : {}),
   }
 }
 
-function profilesValue<Column extends string, Sort extends string>(
-  value: unknown,
+function migrateRepositoryScopes<Column extends string, Sort extends string>(
+  profiles: Record<string, unknown>[],
   defaultHost: string,
   options: RemoteConfigOptions<Column, Sort>,
-): Record<string, RemoteProfile<Column, Sort>> {
-  const profiles = configObject(value) ?? {}
-  return Object.fromEntries(
-    Object.entries(profiles).flatMap(([path, rawProfile]) => {
-      const profile = profileValue(rawProfile, defaultHost, options)
-      return path.trim() && profile ? [[path, profile]] : []
-    }),
+): RemoteRepositoryScope | null {
+  const scopes = profiles.map((profile) => repositoryScopeValue(profile, defaultHost, options))
+  const first = scopes[0]
+  if (!first) return null
+  const sameHost = scopes.filter((scope) => scope?.host.toLowerCase() === first.host.toLowerCase())
+  return {
+    host: first.host,
+    repositories: [...new Set(sameHost.flatMap((scope) => scope?.repositories ?? []))],
+  }
+}
+
+function migrateSections<Column extends string, Sort extends string>(
+  profiles: Record<string, unknown>[],
+  options: RemoteConfigOptions<Column, Sort>,
+) {
+  const defaults = options.defaultSections.map((section) => ({ ...section }))
+  const defaultSignatures = new Set(
+    [defaults, ...options.previousDefaultSets].map((sections) => JSON.stringify(sections)),
   )
+  const customSections = profiles
+    .map((profile) => sectionsValue(profile.sections, options))
+    .filter((sections) => sections.length && !defaultSignatures.has(JSON.stringify(sections)))
+    .flat()
+  if (!customSections.length) return defaults
+
+  const signatures = new Set<string>()
+  const reservedIds = new Set(customSections.map((section) => section.id))
+  const nextSuffix = new Map<string, number>()
+  return customSections.flatMap((section) => {
+    const signature = JSON.stringify(section)
+    if (signatures.has(signature)) return []
+    signatures.add(signature)
+    const id = section.id
+    let suffix = nextSuffix.get(id) ?? 1
+    if (suffix === 1) {
+      nextSuffix.set(id, 2)
+      return [section]
+    }
+    while (reservedIds.has(`${id}-${suffix}`)) suffix += 1
+    nextSuffix.set(id, suffix + 1)
+    return [{ ...section, id: `${id}-${suffix}` }]
+  })
 }
 
 function repoPathsValue(value: unknown): Record<string, string[]> {
@@ -154,24 +195,41 @@ export function parseRemoteConfigBase<Column extends string, Sort extends string
   options: RemoteConfigOptions<Column, Sort>,
 ) {
   const defaults = configObject(root.defaults) ?? {}
-  const preview = configObject(defaults.preview) ?? {}
   const host =
     typeof defaults.host === "string" && defaults.host.trim() ? defaults.host.trim() : "github.com"
-  const position: "auto" | "right" | "bottom" =
-    preview.position === "right" || preview.position === "bottom" ? preview.position : "auto"
+  const profiles = Object.entries(configObject(root.profiles) ?? {}).flatMap(([path, value]) => {
+    const profile = configObject(value)
+    return path.trim() && profile ? [profile] : []
+  })
+  const sections = Object.hasOwn(root, "sections")
+    ? sectionsValue(root.sections, options)
+    : migrateSections(profiles, options)
   return {
     defaults: {
       host,
       pageSize: Math.floor(boundedNumber(defaults.pageSize, 20, 1, 100)),
       refreshSeconds: Math.floor(boundedNumber(defaults.refreshSeconds, 300, 30, 3_600)),
-      preview: {
-        open: preview.open !== false,
-        position,
-        widthRatio: boundedNumber(preview.widthRatio, 0.45, 0.25, 0.7),
-        heightRatio: boundedNumber(preview.heightRatio, 0.5, 0.3, 0.7),
-      },
+      preview: previewSettings(defaults.preview, options.defaultPreview),
     },
-    profiles: profilesValue(root.profiles, host, options),
+    scope: Object.hasOwn(root, "scope")
+      ? repositoryScopeValue(root.scope, host, options)
+      : migrateRepositoryScopes(profiles, host, options),
+    sections: sections.length
+      ? sections
+      : options.defaultSections.map((section) => ({ ...section })),
     repoPaths: repoPathsValue(root.repoPaths),
   }
+}
+
+export function resolveRemoteRepositoryScope(
+  scope: RemoteRepositoryScope | null,
+  defaultHost: string,
+  origin?: { host: string; repository: string } | null,
+): RemoteRepositoryScope {
+  return (
+    scope ?? {
+      host: origin?.host ?? defaultHost,
+      repositories: origin ? [origin.repository] : [],
+    }
+  )
 }

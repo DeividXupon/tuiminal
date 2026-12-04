@@ -1,4 +1,5 @@
-import { type PullRequestProfile, pullRequestProfileForRoot } from "../model/pr/config"
+import type { RemotePreviewSettings } from "../model/remote-config"
+import { type PullRequestProfile, resolvePullRequestProfile } from "../model/pr/config"
 import { buildEffectivePullRequestQueries, pullRequestIdentityKey } from "../model/pr/query"
 import type {
   PullRequestAuthContext,
@@ -47,6 +48,7 @@ export type PullRequestSessionResult =
       fromCache: boolean
       cachedAt: number
       refreshSeconds: number
+      preview: RemotePreviewSettings
       scope: {
         mode: "account" | "repositories"
         sourceCount: number
@@ -139,10 +141,8 @@ export class PullRequestSession {
       ? loadPullRequestConfig(this.options.configPath)
       : loadPullRequestConfig()
     if (loaded.error) return { status: "config-error", error: loaded.error }
-    const fallback = loaded.config.profiles[root]
-      ? null
-      : (await resolveGitProjectContext(root)).remote
-    const profile = pullRequestProfileForRoot(loaded.config, root, fallback)
+    const fallback = loaded.config.scope ? null : (await resolveGitProjectContext(root)).remote
+    const profile = resolvePullRequestProfile(loaded.config, fallback)
     const host = assertAllowedGitHubHost(profile.host, [loaded.config.defaults.host, profile.host])
     const transport = { ...this.options.transport, host, signal: controller.signal }
     const capabilities = await detectGhCapabilities(transport)
@@ -188,7 +188,7 @@ export class PullRequestSession {
     const cached = this.cache.get(key)
     if (!force && cached && cached.expiresAt > Date.now()) {
       this.remember(key, cached)
-      return publicCacheEntry(cached, true)
+      return { ...publicCacheEntry(cached, true), preview: loaded.config.defaults.preview }
     }
     const queries = buildEffectivePullRequestQueries({
       query: effectiveSection.query,
@@ -220,6 +220,7 @@ export class PullRequestSession {
       fromCache: false,
       cachedAt,
       refreshSeconds: loaded.config.defaults.refreshSeconds,
+      preview: loaded.config.defaults.preview,
       scope,
       expiresAt: cachedAt + loaded.config.defaults.refreshSeconds * 1_000,
       sources: pages.map((page, index) => ({
@@ -294,6 +295,7 @@ export class PullRequestSession {
       hasNextPage,
       fromCache: false,
       cachedAt: Date.now(),
+      preview: loaded.config.defaults.preview,
       expiresAt: Date.now() + loaded.config.defaults.refreshSeconds * 1_000,
       sources,
       dataErrors,

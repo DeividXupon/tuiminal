@@ -1,4 +1,6 @@
-import { withShortcutContext } from "@xupon/tuiminal-core/keyboard/react"
+import { DEFAULT_REMOTE_PREVIEW } from "./model/remote-config"
+import { issueShortcutContext } from "./model/remote-shortcut-context"
+import { ShortcutScope, withShortcutContext } from "@xupon/tuiminal-core/keyboard/react"
 import { useWorkspaceRepaint } from "@xupon/tuiminal-core/ui/workspace-repaint"
 import { useRenderer, useTerminalDimensions } from "@opentui/react"
 import { translateUi } from "@xupon/tuiminal-core/i18n/index"
@@ -31,6 +33,7 @@ import {
   issueDashboardProfileTarget,
   openIssueWithNotice,
 } from "./ui/issue/workspace-helpers"
+import { remoteDashboardPanes } from "./ui/shared/remote-preview-layout"
 import { useGitForegroundRefresh } from "./ui/shared/useGitForegroundRefresh"
 import { useGitHubCreation } from "./ui/shared/useGitHubCreation"
 import { useAutoPage } from "./ui/useAutoPagination"
@@ -143,9 +146,9 @@ function IssuesWorkspaceShortcuts({
       : []
   const selectedComment = comments[selectedCommentIndex] ?? null
   const layout = resolveIssueLayout(terminal.width, terminal.height)
-  useWorkspaceRepaint(
-    JSON.stringify([layout, layout === "single" ? focus : null, previewTab, dashboard.status]),
-  )
+  const previewSettings = dashboard.status === "ready" ? dashboard.preview : DEFAULT_REMOTE_PREVIEW
+  const panes = remoteDashboardPanes(layout, terminal.width, previewSettings, focus)
+  useWorkspaceRepaint(JSON.stringify([panes, previewTab, dashboard.status]))
   const modalOpen = configuration.modalOpen || issueActions.modalOpen || creation.open
   useIssueNotifications(notice, dashboard, details)
 
@@ -298,25 +301,23 @@ function IssuesWorkspaceShortcuts({
     onWorkspaceAction: handleAction,
   })
 
-  const listWidth =
-    layout === "side-by-side" ? Math.max(48, Math.floor(terminal.width * 0.56)) : terminal.width
-  const previewWidth =
-    layout === "side-by-side" ? Math.max(36, terminal.width - listWidth - 3) : terminal.width
-
   return (
-    <>
+    <ShortcutScope
+      tool="git"
+      context={issueShortcutContext(focus, previewTab, comments.length > 0)}
+      active={active}
+      rootId="git-issue-dashboard"
+    >
       <IssueDashboardView
         active={active}
         paginationActive={active && !modalOpen && !palette.open}
         terminalWidth={terminal.width}
         dashboard={dashboard}
         presentation={presentation}
-        layout={layout}
+        panes={panes}
         focus={focus}
         selectedIndex={resolvedSelectedIndex}
         previewTab={previewTab}
-        listWidth={listWidth}
-        previewWidth={previewWidth}
         details={details}
         previewScrollOffset={previewOffsets[previewTab]}
         descriptionExpanded={descriptionExpanded}
@@ -326,7 +327,7 @@ function IssuesWorkspaceShortcuts({
         refreshing={refreshing}
         onSelectRow={(index) => {
           selectRow(index)
-          setFocus("list")
+          setFocus(previewSettings.open ? "list" : "preview")
         }}
         onPreviewTab={(tab) => {
           setPreviewTab(tab)
@@ -356,7 +357,7 @@ function IssuesWorkspaceShortcuts({
       {palette.palette}
       {palette.boxFocusNode}
       {creation.modal}
-    </>
+    </ShortcutScope>
   )
 }
 

@@ -12,7 +12,11 @@ function fixture(remote: boolean) {
   const relay = createCodexRelay(remote ? { id: "fixture", name: "Fixture" } : undefined)
   let state: AgentState = "idle"
   let activity: AgentActivity | null = null
+  let pendingInput = false
   const events: CodexAppServerEvents = {
+    onPendingInput(value) {
+      pendingInput = value
+    },
     onState(value) {
       state = value
       activity = value === "working" ? "thinking" : null
@@ -43,7 +47,14 @@ function fixture(remote: boolean) {
     server({ id: 1, result: { thread: { id: "selected", status, turns } } })
   }
   select()
-  return { server, client, event, select, status: () => ({ state, activity }) }
+  return {
+    server,
+    client,
+    event,
+    select,
+    status: () => ({ state, activity }),
+    pendingInput: () => pendingInput,
+  }
 }
 
 for (const remote of [false, true]) {
@@ -198,6 +209,26 @@ for (const remote of [false, true]) {
     expect(f.status()).toEqual({ state: "working", activity: "running" })
   })
 
+  test(`${origin} Codex recognizes activity from a new turn before its start event`, () => {
+    const f = fixture(remote)
+    f.event("turn/started", { turn: { id: "first", status: "inProgress" } })
+    f.event("turn/started", { turn: { id: "second", status: "inProgress" } })
+    f.event("turn/completed", { turn: { id: "second", status: "completed" } })
+    for (const turnId of ["first", "second"]) {
+      f.event("item/started", { turnId, item: { type: "commandExecution" } })
+      expect(f.status().state).toBe("done")
+    }
+    f.event("item/started", { turnId: "next", item: { type: "commandExecution" } })
+    expect(f.status()).toEqual({ state: "working", activity: "running" })
+    f.event("item/commandExecution/requestApproval", { turnId: "next" }, "approval")
+    f.event("turn/started", { turn: { id: "next", status: "inProgress" } })
+    expect(f.status().state).toBe("blocked")
+    f.client({ id: "approval", result: { decision: "accept" } })
+    expect(f.status().state).toBe("working")
+    f.event("turn/completed", { turn: { id: "next", status: "completed" } })
+    expect(f.status().state).toBe("done")
+  })
+
   test(`${origin} Codex accepts a start response after thread status reactivates it`, () => {
     const f = fixture(remote)
     f.event("turn/started", { turn: { id: "turn-1", status: "inProgress" } })
@@ -250,5 +281,136 @@ for (const remote of [false, true]) {
     f.client({ id: 2, result: { decision: "accept" } })
     f.event("serverRequest/resolved", { requestId: 2 })
     expect(f.status().state).toBe("done")
+  })
+
+  test(`${origin} Codex keeps optional questions visible through activity and clears them on completion`, () => {
+    const f = fixture(remote)
+    f.event("turn/started", { turn: { id: "turn-1", status: "inProgress" } })
+    f.event("item/tool/requestUserInput", { turnId: "turn-1", isBlocking: false }, 7)
+    expect(f.pendingInput()).toBe(true)
+    f.event("item/started", { turnId: "turn-1", item: { type: "commandExecution" } })
+    expect(f.status()).toEqual({ state: "working", activity: "running" })
+    expect(f.pendingInput()).toBe(true)
+    f.event("tool/requestUserInput", { turnId: "turn-1", isBlocking: false }, "7")
+    f.client({ id: 7, result: { answers: {} } })
+    expect(f.pendingInput()).toBe(true)
+    f.event("turn/completed", { turn: { id: "turn-1", status: "completed" } })
+    expect(f.status().state).toBe("done")
+    expect(f.pendingInput()).toBe(false)
+    f.event("serverRequest/resolved", { requestId: "7", turnId: "turn-1" })
+    expect(f.pendingInput()).toBe(false)
+    expect(f.status().state).toBe("done")
+    f.event("turn/started", { turn: { id: "turn-2", status: "inProgress" } })
+    f.event("item/tool/requestUserInput", { turnId: "turn-2", isBlocking: false }, 8)
+    expect(f.pendingInput()).toBe(true)
+    f.client({ id: 8, error: { code: -1, message: "Cancelled" } })
+    expect(f.pendingInput()).toBe(false)
+    expect(f.status().state).toBe("working")
+  })
+
+  test(`${origin} Codex scopes asynchronous questions to the selected conversation`, () => {
+    const f = fixture(remote)
+    f.event("turn/started", { turn: { id: "turn-1", status: "inProgress" } })
+    f.event("item/tool/requestUserInput", { threadId: "child", isBlocking: false }, 7)
+    expect(f.pendingInput()).toBe(false)
+    f.event("item/tool/requestUserInput", { turnId: "turn-1", isBlocking: false }, 8)
+    f.event("serverRequest/resolved", { threadId: "child", requestId: 8 })
+    expect(f.pendingInput()).toBe(true)
+    f.select()
+    expect(f.pendingInput()).toBe(false)
+  })
+
+  test(`${origin} Codex observes real async agentMessage questions and correlates partial answers`, () => {
+    const f = fixture(remote)
+    f.event("turn/started", { turn: { id: "turn-1", status: "inProgress" } })
+    const item = {
+      type: "agentMessage",
+      id: "call-question",
+      delivery: "async",
+      phase: "final_answer",
+      text: "Choose",
+      questions: [{ title: "First?" }, { title: "Second?" }],
+    }
+    const input = (index: number) => [
+      {
+        type: "text",
+        text: `<send_user_message_question_reply>${JSON.stringify([{ questionItemId: JSON.stringify(["request_user_input_async", item.id, index]), question: "Choice?", answer: "Yes" }])}</send_user_message_question_reply>`,
+      },
+    ]
+    f.event("item/started", { threadId: "child", item })
+    expect(f.pendingInput()).toBe(false)
+    f.event("item/started", { turnId: "turn-1", item })
+    expect(f.pendingInput()).toBe(true)
+    expect(f.status()).toEqual({ state: "working", activity: "writing" })
+    f.client({ id: 19, method: "turn/steer", params: { threadId: "selected", input: input(0) } })
+    f.server({ id: 19, error: { message: "Synthetic failure", code: -1 } })
+    expect(f.pendingInput()).toBe(true)
+    f.client({ id: 20, method: "turn/steer", params: { threadId: "selected", input: input(0) } })
+    f.server({ id: 20, result: {} })
+    expect(f.pendingInput()).toBe(true)
+    f.event("item/completed", { turnId: "turn-1", item })
+    f.event("item/agentMessage/delta", { turnId: "turn-1", delta: "Still working" })
+    expect(f.pendingInput()).toBe(true)
+    f.client({ id: 21, method: "turn/steer", params: { threadId: "child", input: input(1) } })
+    expect(f.pendingInput()).toBe(true)
+    f.event("item/started", { turnId: "turn-1", item: { type: "userMessage", content: input(1) } })
+    expect(f.pendingInput()).toBe(false)
+    f.event("item/completed", { turnId: "turn-1", item })
+    expect(f.pendingInput()).toBe(false)
+    expect(f.status()).toEqual({ state: "working", activity: "writing" })
+  })
+
+  test(`${origin} Codex clears unanswered async questions when work ends`, () => {
+    const f = fixture(remote)
+    f.event("turn/started", { turn: { id: "turn-1", status: "inProgress" } })
+    const item = {
+      type: "agentMessage",
+      id: "call-2",
+      delivery: "async",
+      text: "Question",
+      questions: [{ title: "Continue?", options: ["Yes", "No"] }],
+    }
+    f.event("item/completed", { turnId: "turn-1", item })
+    expect(f.pendingInput()).toBe(true)
+    f.event("turn/completed", { turn: { id: "turn-1", status: "completed" } })
+    expect(f.status().state).toBe("done")
+    expect(f.pendingInput()).toBe(false)
+    f.event("item/completed", { turnId: "turn-1", item })
+    expect(f.pendingInput()).toBe(false)
+    f.event("turn/started", { turn: { id: "turn-2", status: "inProgress" } })
+    f.event("item/completed", { turnId: "turn-2", item: { ...item, id: "call-3" } })
+    f.event("turn/completed", { turn: { id: "turn-1", status: "completed" } })
+    f.event("turn/completed", { threadId: "child", turn: { id: "turn-2", status: "completed" } })
+    expect(f.pendingInput()).toBe(true)
+    f.event("turn/completed", { turn: { id: "turn-2", status: "interrupted" } })
+    expect(f.status().state).toBe("unknown")
+    expect(f.pendingInput()).toBe(false)
+  })
+
+  test(`${origin} Codex clears superseded questions only after the new prompt is accepted`, () => {
+    const f = fixture(remote)
+    f.event("turn/started", { turn: { id: "turn-1", status: "inProgress" } })
+    const item = {
+      type: "agentMessage",
+      id: "old",
+      delivery: "async",
+      text: "Choice?",
+      questions: [{ title: "Choice?" }],
+    }
+    f.event("item/completed", { turnId: "turn-1", item })
+    const prompt = { threadId: "selected", input: [{ type: "text", text: "Do the next task" }] }
+    f.client({ id: 30, method: "turn/steer", params: prompt })
+    expect(f.pendingInput()).toBe(true)
+    f.server({ id: 30, error: { code: -1, message: "Rejected" } })
+    expect(f.pendingInput()).toBe(true)
+    f.client({ id: 31, method: "turn/steer", params: prompt })
+    f.event("item/completed", { turnId: "turn-1", item: { ...item, id: "new" } })
+    f.server({ id: 31, result: {} })
+    expect(f.pendingInput()).toBe(true)
+    f.client({ id: 32, method: "turn/steer", params: prompt })
+    f.server({ id: 32, result: {} })
+    expect(f.pendingInput()).toBe(false)
+    f.event("item/completed", { turnId: "turn-1", item })
+    expect(f.pendingInput()).toBe(false)
   })
 }

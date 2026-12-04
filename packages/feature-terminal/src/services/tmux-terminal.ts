@@ -6,7 +6,7 @@ import {
   startTermAgentsProcess,
 } from "./terminal"
 import { TerminalRetirementError } from "./terminal-lifecycle"
-import { registerTerminalResource } from "./terminal-resources"
+import { registerTerminalSessionResource } from "./terminal-resources"
 import { runTmux } from "./tmux-command"
 import { startTmuxPaneMirror } from "./tmux-mirror"
 import { readTmuxPaneWorkingDirectory } from "./tmux-pane-context"
@@ -214,7 +214,7 @@ export async function startTmuxTerminal(
         await owned.destroy()
       },
     }
-    release = registerTerminalResource(handle)
+    release = registerTerminalSessionResource(handle)
     void poll()
     return handle
   } catch (error) {

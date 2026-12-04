@@ -1,10 +1,14 @@
+import type { AgentSpeechEvents } from "../model/agent-speech"
 import type { CodexHydratedThread } from "../model/remote-codex"
+import { CodexAsyncQuestions } from "./codex-async-questions"
 import { object, type RecordValue, requestKey } from "./codex-message-history"
+import { CodexSpeechObserver } from "./codex-speech-observer"
 
 export type CodexActivity = "thinking" | "writing" | "running" | "updating" | "coding" | "tooling"
 export type CodexState = "working" | "blocked" | "done" | "unknown" | "idle"
-type ActivityEvents = {
+type ActivityEvents = AgentSpeechEvents & {
   onTaskFailed?: () => void
+  onPendingInput?: (pending: boolean) => void
   onState: (state: CodexState) => void
   onActivity: (activity: CodexActivity) => void
 }
@@ -82,6 +86,7 @@ export function codexAppServerState(message: unknown): CodexState | null {
 
 /** Lifecycle evidence outranks late item events and belongs to one selected thread. */
 export class CodexActivityObserver {
+  private readonly speech = new CodexSpeechObserver()
   private threadId: string | null = null
   private turnId: string | null = null
   private state: CodexState = "idle"
@@ -89,9 +94,14 @@ export class CodexActivityObserver {
   private waiting = false
   private readonly settledTurns = new Set<string>()
   private readonly requests = new Set<string>()
+  private readonly optionalQuestions = new Set<string>()
+  private readonly asyncQuestions = new CodexAsyncQuestions()
+  private readonly questionReplies = new Map<string, string[]>()
+  private pendingInput = false
   private readonly starts = new Map<string, { threadId: string; previousTurnId: string | null }>()
 
-  hydrate(thread: CodexHydratedThread) {
+  hydrate(thread: CodexHydratedThread, events?: ActivityEvents) {
+    this.speech.reset()
     this.threadId = thread.threadId
     this.turnId = null
     this.state = thread.state
@@ -101,6 +111,11 @@ export class CodexActivityObserver {
         (thread.latestTurnStatus === "failed" || thread.latestTurnStatus === "interrupted"))
     this.waiting = thread.state === "blocked"
     this.requests.clear()
+    this.optionalQuestions.clear()
+    this.asyncQuestions.clear()
+    this.questionReplies.clear()
+    if (this.pendingInput) events?.onPendingInput?.(false)
+    this.pendingInput = false
     this.starts.clear()
     this.settledTurns.clear()
   }
@@ -113,12 +128,23 @@ export class CodexActivityObserver {
 
   private resolve(id: unknown, events: ActivityEvents) {
     const key = requestKey(id)
+    if (key) this.optionalQuestions.delete(key)
+    this.publishPendingInput(events)
     if (!key || !this.requests.delete(key) || this.requests.size || this.ended) return
     this.waiting = false
     this.publish("working", events)
   }
 
   observeClient(message: RecordValue, events: ActivityEvents) {
+    const params = object(message.params)
+    if (
+      ["turn/start", "turn/steer", "thread/queue/add"].includes(String(message.method)) &&
+      (!this.threadId || params?.threadId === this.threadId)
+    ) {
+      const key = requestKey(message.id)
+      const replies = this.asyncQuestions.replyKeys(params?.input)
+      if (key && replies.length) this.questionReplies.set(key, replies)
+    }
     if (!message.method && ("result" in message || "error" in message))
       this.resolve(message.id, events)
     if (message.method !== "turn/start") return
@@ -173,6 +199,8 @@ export class CodexActivityObserver {
   ) {
     if (method === "turn/started") {
       if (turnId && turnId === this.turnId) return true
+      if (this.turnId) this.settledTurns.add(this.turnId)
+      this.speech.reset()
       this.turnId = turnId
       this.ended = false
       this.waiting = false
@@ -186,6 +214,10 @@ export class CodexActivityObserver {
       this.ended = true
       this.waiting = false
       this.requests.clear()
+      this.optionalQuestions.clear()
+      this.asyncQuestions.clear()
+      this.questionReplies.clear()
+      this.publishPendingInput(events)
       this.publish(state, events, true)
       return true
     }
@@ -199,6 +231,7 @@ export class CodexActivityObserver {
     events: ActivityEvents,
   ) {
     if (this.ended) return
+    this.observeQuestions(message, events)
     if (turnId && state && !this.turnId) this.turnId = turnId
     if (state === "blocked") {
       const key = requestKey(message.id)
@@ -213,18 +246,68 @@ export class CodexActivityObserver {
     if (activity) events.onActivity(activity)
   }
 
+  private publishPendingInput(events: ActivityEvents) {
+    const pending = this.optionalQuestions.size > 0 || this.asyncQuestions.pending
+    if (pending === this.pendingInput) return
+    this.pendingInput = pending
+    events.onPendingInput?.(pending)
+  }
+
+  private observeQuestions(message: RecordValue, events: ActivityEvents) {
+    const params = object(message.params)
+    if (["item/started", "item/completed"].includes(String(message.method)))
+      this.asyncQuestions.observeItem(object(params?.item))
+    if (
+      ["item/tool/requestUserInput", "tool/requestUserInput"].includes(String(message.method)) &&
+      params?.isBlocking === false
+    ) {
+      const key = requestKey(message.id)
+      if (key) this.optionalQuestions.add(key)
+    }
+    this.publishPendingInput(events)
+  }
+
+  private observeQuestionReply(message: RecordValue, events: ActivityEvents) {
+    if (!["item/started", "item/completed"].includes(String(message.method))) return
+    const item = object(object(message.params)?.item)
+    if (item?.type !== "userMessage") return
+    this.asyncQuestions.observeInput(item.content)
+    this.publishPendingInput(events)
+  }
+
+  private observeReplyResponse(message: RecordValue, events: ActivityEvents) {
+    const key = requestKey(message.id)
+    const replies = key ? this.questionReplies.get(key) : null
+    if (!key || !replies) return
+    this.questionReplies.delete(key)
+    if ("result" in message) this.asyncQuestions.resolve(replies)
+    this.publishPendingInput(events)
+  }
+
   observeServer(message: RecordValue, events: ActivityEvents) {
     if (!message.method) {
+      this.observeReplyResponse(message, events)
       this.observeStartResponse(message, events)
       return
     }
     const params = object(message.params)
     if (this.threadId && params?.threadId !== this.threadId) return
+    this.observeQuestionReply(message, events)
     const method = message.method
+    if (method === "serverRequest/resolved") {
+      this.resolve(params?.requestId, events)
+      return
+    }
     const turnId = eventTurnId(params)
     if (turnId && this.settledTurns.has(turnId)) return
-    if (method !== "turn/started" && turnId && this.turnId && turnId !== this.turnId) return
     const state = codexAppServerState(message)
+    if (method !== "turn/started" && turnId && this.turnId && turnId !== this.turnId) {
+      // A queued turn can emit activity before its start notification arrives.
+      if (!this.ended || (state !== "working" && state !== "blocked")) return
+      this.ended = false
+      this.turnId = turnId
+    }
+    if (!this.ended && method !== "turn/started") this.speech.observe(message, events)
     if (this.observeTurn(method, turnId, state, events)) {
       if (method === "turn/completed" && object(params?.turn)?.status === "failed")
         events.onTaskFailed?.()
@@ -232,10 +315,6 @@ export class CodexActivityObserver {
     }
     if (method === "thread/status/changed" && state) {
       this.observeStatus(state, events)
-      return
-    }
-    if (method === "serverRequest/resolved") {
-      this.resolve(params?.requestId, events)
       return
     }
     this.observeActivity(message, state, turnId, events)

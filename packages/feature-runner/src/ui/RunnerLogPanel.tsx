@@ -1,8 +1,6 @@
 import { COLORS, focusedPanelBorder, LAYOUT } from "@xupon/tuiminal-core/settings/theme"
 import { ShortcutText } from "@xupon/tuiminal-core/ui/ShortcutText"
-import { fitLine } from "../rendering/presentation"
-import { runnerNoticeColor } from "../rendering/status"
-import { RunnerExecutionStatus } from "../ui/RunnerExecutionStatus"
+import { RunnerDetailHeader } from "./RunnerDetailHeader"
 import { RunnerHistoryPanel } from "./RunnerHistoryPanel"
 import type { RunnerLogPanelProps } from "./runner-view-types"
 
@@ -10,7 +8,6 @@ export function RunnerLogPanel({
   id,
   focusPane,
   shortRunner,
-  runnerNotice,
   logWidth,
   selectedExecution,
   now,
@@ -20,7 +17,6 @@ export function RunnerLogPanel({
   dispatchLogPreferences,
   submitLogFilter,
   logFilterRef,
-  logStream,
   logScrollRef,
   selectedLogs,
   selectedLogDocument,
@@ -42,11 +38,17 @@ export function RunnerLogPanel({
   setSelectedExecutionId,
   focusLogPane,
   projectExecutions,
+  selectedCommand,
+  projectName,
+  previousExecution,
+  attempt,
+  selectedFlow,
+  flowStates,
+  commands,
 }: RunnerLogPanelProps) {
   return (
     <box
       id={id ?? "runner-log-surface"}
-      key={LAYOUT.compact ? "runner-log-compact" : "runner-log-framed"}
       style={{
         flexGrow: 1,
         ...focusedPanelBorder(focusPane === "log", COLORS.runner),
@@ -55,45 +57,20 @@ export function RunnerLogPanel({
         paddingRight: 1,
       }}
     >
-      <box
-        style={{
-          height: shortRunner ? 1 : 2,
-          flexShrink: 0,
-          flexDirection: "column",
-          backgroundColor: COLORS.panelRaised,
-          paddingLeft: 1,
-          paddingRight: 1,
+      <RunnerDetailHeader
+        {...{
+          selectedExecution,
+          selectedCommand,
+          projectName,
+          previousExecution,
+          attempt,
+          now,
+          selectedFlow,
+          flowStates,
+          commands,
+          logWidth,
         }}
-      >
-        {!shortRunner ? (
-          <text
-            content={
-              runnerNotice
-                ? fitLine(runnerNotice.message, logWidth)
-                : selectedExecution
-                  ? fitLine(
-                      `LOG  /  ${selectedExecution.projectName}  /  ${selectedExecution.label}`,
-                      logWidth,
-                    )
-                  : "LOG DO PROCESSO"
-            }
-            style={{
-              height: 1,
-              fg: runnerNotice ? runnerNoticeColor(runnerNotice.kind) : COLORS.runner,
-            }}
-          />
-        ) : null}
-        {selectedExecution ? (
-          <RunnerExecutionStatus
-            execution={selectedExecution}
-            now={now}
-            compact={shortRunner}
-            width={logWidth}
-          />
-        ) : (
-          <text content="◇ AGUARDANDO" style={{ fg: COLORS.muted }} />
-        )}
-      </box>
+      />
 
       {logFilterOpen ? (
         <input
@@ -116,8 +93,8 @@ export function RunnerLogPanel({
       ) : null}
 
       <box id="runner-log-panel" style={{ position: "relative", flexGrow: 1, flexShrink: 1 }}>
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: native focusable terminal scrollbox owns mouse focus. */}
         <scrollbox
-          key={`${selectedExecution?.id ?? "empty"}:${logStream}:${logFilter}`}
           ref={logScrollRef}
           id="runner-log-scroll"
           focusable
@@ -125,6 +102,7 @@ export function RunnerLogPanel({
           stickyScroll
           stickyStart="bottom"
           viewportCulling
+          onMouseDown={() => setFocusPane("log")}
           style={{
             flexGrow: 1,
             flexShrink: 1,
@@ -153,7 +131,8 @@ export function RunnerLogPanel({
           ) : (
             <box
               style={{
-                height: logHeight,
+                minHeight: Math.min(3, logHeight),
+                flexGrow: 1,
                 alignItems: "center",
                 justifyContent: "center",
               }}

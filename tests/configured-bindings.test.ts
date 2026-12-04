@@ -47,15 +47,15 @@ describe("physical key combinations", () => {
 describe("contextual configuration", () => {
   test("accepts reused physical keys in a workspace and modal", () => {
     const result = validateShortcuts("runner", {
-      workspace: { m: "F6" },
-      "save-command-modal": { "Ctrl+s": "F6" },
+      workspace: { n: "F6" },
+      "save-command-modal": { Enter: "F6" },
     })
-    expect(result.workspace?.m).toEqual(["F6"])
-    expect(result["save-command-modal"]?.["Ctrl+s"]).toEqual(["F6"])
+    expect(result.workspace?.chooseProject).toEqual(["F6"])
+    expect(result["save-command-modal"]?.submitName).toEqual(["F6"])
   })
   test("detects collisions with customized or newly added defaults", () => {
     expect(() => validateShortcuts("global", { workspace: { quit: "Alt+1" } })).toThrow("conflict")
-    expect(() => validateShortcuts("runner", { workspace: { m: "F6", n: "F6" } })).toThrow(
+    expect(() => validateShortcuts("runner", { workspace: { e: "F6", n: "F6" } })).toThrow(
       "conflict",
     )
     expect(() =>
@@ -84,7 +84,7 @@ describe("contextual configuration", () => {
     expect(shortcutMatches("global", "workspace", "quit", { name: "f6" })).toBe(true)
   })
   test("remaps only the scoped view and consumes the same physical event", () => {
-    setToolShortcuts("runner", validateShortcuts("runner", { workspace: { m: "Ctrl+Alt+x" } }))
+    setToolShortcuts("runner", validateShortcuts("runner", { workspace: { n: "Ctrl+Alt+x" } }))
     const physical = {
       name: "x",
       ctrl: true,
@@ -101,7 +101,7 @@ describe("contextual configuration", () => {
       },
     }
     const mapped = remapShortcutKey("runner", "workspace", physical)
-    expect(mapped.name).toBe("m")
+    expect(mapped.name).toBe("n")
     expect(mapped.ctrl).toBe(false)
     expect(mapped.meta).toBe(false)
     expect(physical.name).toBe("x")
@@ -110,43 +110,57 @@ describe("contextual configuration", () => {
     mapped.stopPropagation()
     expect(physical.defaultPrevented).toBe(true)
     expect(physical.stopped).toBe(true)
-    expect(remapShortcutKey("runner", "workspace", { name: "m" }).name).toBe("unbound-shortcut")
-    expect(remapShortcutKey("runner", "save-command-modal", { name: "m" }).name).toBe("m")
+    expect(remapShortcutKey("runner", "workspace", { name: "n" }).name).toBe("unbound-shortcut")
+    expect(remapShortcutKey("runner", "save-command-modal", { name: "n" }).name).toBe("n")
   })
   test("preserves default hint spelling and formats customized or disabled alternatives", () => {
     expect(formatShortcutHints("runner", "workspace", "[L/→] [J/K] [Ctrl+S]")).toBe(
       "[L/→] [J/K] [Ctrl+S]",
     )
     setToolShortcuts(
-      "runner",
-      validateShortcuts("runner", { workspace: { l: "F6", m: [], "Ctrl+s": "Ctrl+Alt+x" } }),
+      "global",
+      validateShortcuts("global", {
+        common: { moveRight: "F6", choosePane: [], save: "Ctrl+Alt+x" },
+      }),
     )
     expect(formatShortcutHints("runner", "workspace", "[L/→] [M] [Ctrl+S]")).toBe(
-      "[F6/→]  [Ctrl+Alt+X]",
+      "[F6]  [Ctrl+Alt+X]",
     )
   })
 })
 
 test("compound hints expand modifiers and arrow pairs only after customization", () => {
+  setToolShortcuts("global", validateShortcuts("global", { common: { moveUp: "F8" } }))
   setToolShortcuts(
     "http",
     validateShortcuts("http", {
-      request: { "Ctrl+j": "F6", "Ctrl+k": "F7", Up: "F8", Enter: "F9", Space: "F11" },
+      request: { Enter: "F9", Space: "F11" },
     }),
   )
-  expect(formatShortcutHints("http", "request", "[Ctrl+J/K] [↑↓] [↵/Spc]")).toBe(
-    "[F6/F7] [F8/↓] [F9/F11]",
+  expect(formatShortcutHints("http", "request", "[↑↓] [↵/Spc]")).toBe("[F8/↓] [F9/F11]")
+  setToolShortcuts(
+    "runner",
+    validateShortcuts("runner", {
+      "configuration-editor": { nextCompletion: "F6", previousCompletion: "F7" },
+    }),
   )
+  expect(formatShortcutHints("runner", "configuration-editor", "[Ctrl+J/K]")).toBe("[F6/F7]")
 })
 
 test("disabled or rebound plain keys cannot bypass configuration with Shift", () => {
-  setToolShortcuts("runner", validateShortcuts("runner", { workspace: { j: null } }))
+  setToolShortcuts("global", validateShortcuts("global", { common: { moveDown: null } }))
   expect(remapShortcutKey("runner", "workspace", { name: "j", shift: true }).name).toBe(
     "unbound-shortcut",
   )
   // Explicit Shift bindings remain distinct from their unshifted action.
-  setToolShortcuts("runner", validateShortcuts("runner", { workspace: { m: null } }))
+  setToolShortcuts("global", validateShortcuts("global", { common: { choosePane: null } }))
   expect(remapShortcutKey("runner", "workspace", { name: "m", shift: true }).name).toBe("m")
-  setToolShortcuts("global", validateShortcuts("global", { workspace: { settings: "?" } }))
+  setToolShortcuts(
+    "global",
+    validateShortcuts("global", {
+      workspace: { settings: "?" },
+      common: { openActions: null },
+    }),
+  )
   expect(shortcutMatches("global", "workspace", "settings", { name: "?", shift: true })).toBe(true)
 })

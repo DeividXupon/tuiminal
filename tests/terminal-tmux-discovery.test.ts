@@ -90,3 +90,23 @@ test("discovery excludes marked and just-started pinned sidebar panes", async ()
   const result = await discoverTmuxPanes(new AbortController().signal)
   expect(result.panes.map((pane) => pane.paneId)).toEqual(["%1"])
 })
+
+test("discovery skips external panes retained after exit and restores owned panes", async () => {
+  capability = spyOn(commands, "hasTmux").mockResolvedValue(true)
+  command = spyOn(commands, "runTmux").mockImplementation(async (args) => {
+    const owned = args.includes("tuiminal")
+    const socket = owned ? "/tmp/tuiminal.sock" : "/tmp/default.sock"
+    return [
+      `${socket}\t$1\twork\t@1\t0\tzsh\t%1\t0\tzsh\t100\t\t\t\t\tterminal-kind=custom\tpane-dead=1\t/tmp/project`,
+      `${socket}\t$1\twork\t@2\t1\tzsh\t%2\t0\tzsh\t101\t\t\t\t\tterminal-kind=\tpane-dead=0\t/tmp/live`,
+    ].join("\n")
+  })
+  const result = await discoverTmuxPanes(new AbortController().signal)
+  expect(
+    result.panes.map(({ paneId, ownedByTuiminal, cwd }) => [paneId, ownedByTuiminal, cwd]),
+  ).toEqual([
+    ["%2", false, "/tmp/live"],
+    ["%1", true, "/tmp/project"],
+    ["%2", true, "/tmp/live"],
+  ])
+})

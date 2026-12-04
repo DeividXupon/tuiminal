@@ -12,7 +12,10 @@ export async function openInitialPostmanWorkspace(
   selection: HttpLastWorkspace,
 ): Promise<HttpRestoredPostmanWorkspace> {
   const account = await loadPostmanAccount()
-  if (!account) throw new Error("Conecte a conta: tuiminal postman login")
+  if (!account)
+    throw new Error(
+      "Chave ausente. Execute tuiminal postman login no terminal e informe sua API key.",
+    )
   const api = new PostmanApi(account)
   const workspaces = await api.workspaces()
   const previous = selection.source === "postman" ? selection : undefined

@@ -1,4 +1,5 @@
 import { translateUi } from "../i18n/index"
+import type { ShortcutRef } from "../keyboard/bindings"
 
 export type ActionPaletteTag = {
   /** Untranslated catalog label. */
@@ -10,6 +11,7 @@ export type ActionPaletteAction<Id extends string = string, Tag extends string =
   id: Id
   /** Bracketed key hint, for example `[S]`; empty when the action has no direct key. */
   shortcut: string
+  shortcutRef?: ShortcutRef | undefined
   /** Untranslated catalog label. */
   label: string
   /** Untranslated catalog description. */

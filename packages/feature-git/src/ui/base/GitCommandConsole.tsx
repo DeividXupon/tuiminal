@@ -1,4 +1,4 @@
-import { useShortcutKeyHandler } from "@xupon/tuiminal-core/keyboard/react"
+import { useShortcutKeyHandler, withShortcutContext } from "@xupon/tuiminal-core/keyboard/react"
 import {
   type InputRenderable,
   type KeyEvent,
@@ -72,7 +72,7 @@ export function gitCommandConsoleHeight(compact: boolean) {
   return compact ? GIT_COMMAND_OUTPUT_ROWS + 2 : GIT_COMMAND_OUTPUT_ROWS + 4
 }
 
-export function GitCommandConsole({
+function GitCommandConsoleView({
   width,
   focused,
   expanded,
@@ -309,3 +309,10 @@ export function GitCommandConsole({
     </box>
   )
 }
+
+export const GitCommandConsole = withShortcutContext(
+  "git",
+  "console",
+  GitCommandConsoleView,
+  "git-command-console",
+)

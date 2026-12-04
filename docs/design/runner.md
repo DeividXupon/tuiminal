@@ -8,15 +8,15 @@ scope and process shutdown constraints.
 ## Action palette
 
 `[?]` opens the shared searchable action palette from the workspace. The footer's
-`[?]` button works with the mouse; `[A]` in Single and `[Shift+A]` in Multi remain
-aliases. The palette replaces the expanded More panel and groups command, process,
+`[?]` button works with the mouse. The palette groups command, process,
 log and navigation actions. Unavailable actions explain their requirements.
 Opening or searching does not run a command. Selecting an action restores workspace
 focus before invoking the existing handler, including configuration and trust guards.
 Text inputs, project pickers and other modals retain their keyboard input. `[Esc]`
 leaves the palette search first, then closes the palette and restores focus.
 
-The command list selects one command at a time. `[Enter]`, `[Space]` or a click starts an idle command or stops its active
+The command list selects one command at a time. A click only selects and inspects
+the command; it never starts or stops it. `[Enter]` or `[Space]` starts an idle command or stops its active
 execution. Activating it while stopping does nothing. `[Shift+K]` is no longer bound;
 process stop buttons and the palette action remain available. `[Space]` only activates commands while their list is focused;
 inputs and modals retain their keys.
@@ -30,27 +30,54 @@ project pickers and modals retain their keys. `[Shift+M]` toggles Single/Multi o
 those input scopes. `[Ctrl+M]` remains an alias only when the terminal reports it
 distinctly from Enter; legacy terminals send the same byte for both keys.
 
-The command footer also exposes Multi, history, environment, saved-command removal,
-and log copy, export and clearing. The log footer exposes list focus, scrolling,
-filtering, stream selection, timestamps, copy, export, clearing, Multi and history.
-Actions without a valid target stay disabled.
-Both footers wrap using translated display widths, and the workspace reserves each footer's
-full height so every action, including `[?]`, remains visible on narrow terminals.
-The header places `[N] New tab` between the opened project tabs and command summary.
-The workspace has no blank spacer rows above or immediately below this header.
-Clicking it opens the same project picker as `[N]` to add another project tab.
+## Workspace layout and focus
+
+The compact header places scrollable project tabs above `[N] New tab` and the
+selected project's process/outcome summary. The active tab is kept visible.
+Clicking New tab opens the same project picker as `[N]`.
 The active project tab shows a red `[X]`; inactive tabs show a clickable `×`.
 `[X]` outside inputs and modals closes the active tab without stopping its processes.
 `[Ctrl+X]` exports the selected execution log.
-The `[/]` button sits beside the command input and focuses it, matching the keyboard
-shortcut. `[P]` switches command/process lists and `[D]` refreshes discovery through
-the command-panel header or keyboard. These controls stay outside the footer.
+The left navigation always exposes Commands, Active and Flows. `[A←]`/`[F→]`
+cycles categories while navigation is focused; each tab is clickable. Active
+lists owned live processes, including other project tabs. Flows are directly
+selectable; `[Enter]`/`[Space]` starts or stops the selected flow through the real
+dependency scheduler. Flow details show stages and per-command outcomes.
+
+The details panel shows name, process/health state, the full scrollable command,
+project, retained attempt number and duration. Finished or older attempts are
+explicitly marked as previous runs. Selecting an unrun command clears the prior
+log selection. `[S]` opens history and focuses it; `[F]` in the log opens filtering.
+
+Single pairs navigation with one log. `[Shift+M]` changes to a vertically
+scrollable Multi grid while keeping navigation. The grid uses two columns with
+at least 80 content columns, otherwise one; cards share available height with an
+eight-row minimum. It retains latest outcomes so failures remain inspectable.
+`[J/K]` and up/down select a card and bring it into view. Clicking a card selects
+it. `[Z]` expands the selected log; `[Z]` or `[Esc]` restores the grid. Single
+also supports expanding the log. Layout/focus changes keep native log controls,
+execution buffers, process handles and drafts alive.
+
+`[L/→]` focuses details and `[H/←]` returns to navigation. Below 72 columns only
+the focused pane is shown, with clickable navigation hints. `[J/K]` and arrows
+navigate lists or scroll logs according to focus. `[Esc]` unwinds the filter,
+history, zoom, then returns to navigation. Inputs, PTYs and modals own their keys;
+workspace shortcuts never interpret their typing.
+
+The navigation footer shows Run/Stop, Log, Single/Multi, Zoom/Restore and Actions.
+The log footer shows List, Filter, History, Single/Multi, Zoom/Restore and Actions.
+While typing a filter only Apply and Close appear. Translated actions wrap and
+their full height is reserved, including at 140×36, 100×30 and 60×24.
+Configuration, environment, port actions, stream/timestamps, copy/export/clear
+and saved-command removal remain in the palette. `[/]` focuses the manual input;
+`[P]` remains a commands/active alias and `[D]` refreshes discovery.
 
 ## Execution status colors
 
 Project tabs show status through the project name's color, without a state symbol
-beside the name. Command rows keep names white in every state, with a colored
-indicator and no status text; the command line stays on the second row. Process/history
+beside the name. Command rows keep names in the theme's text color in every state,
+with a semantic symbol and localized status on the second row. Full commands
+belong to details. The cyan selection marker/background is independent of status. Process/history
 rows and log headers use semantic theme colors alongside state symbols and
 localized text. Running uses the Runner
 accent; success is green, failures or unhealthy services red, checking/stopping

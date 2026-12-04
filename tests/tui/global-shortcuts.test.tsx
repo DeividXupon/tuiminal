@@ -108,9 +108,7 @@ test("Ghostty Option symbols switch tools through the native input parser", asyn
   await key("ESCAPE")
   await key("ESCAPE")
   await key("£")
-  await settle(
-    () => (tui?.captureCharFrame().includes("RUNNER") ?? false) && visible("runner-command-list"),
-  )
+  await settle(() => visible("runner-command-list"))
   await key("∞")
   await settle(() => visible("terminal-sidebar-new"))
 })
@@ -219,5 +217,5 @@ test("settings and isolated tools block Option symbol navigation", async () => {
   expect(visible("http-url-input")).toBe(false)
   expect(visible("terminal-sidebar-new")).toBe(false)
   await key("ESCAPE")
-  expect(tui?.captureCharFrame()).toContain("RUNNER")
+  await settle(() => !visible("configuration-modal") && visible("runner-command-list"))
 })

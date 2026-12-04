@@ -1,6 +1,6 @@
 import { mergeInboxNotifications } from "../model/inbox/notifications"
 import type { InboxNotification } from "../model/inbox/types"
-import { pullRequestProfileForRoot } from "../model/pr/config"
+import { resolvePullRequestProfile } from "../model/pr/config"
 import { loadPullRequestConfig } from "../storage/pr/config"
 import { detectGhCapabilities, type GhCapabilities, loadGhAuthContext } from "./github/auth"
 import { assertAllowedGitHubHost } from "./github/host"
@@ -63,10 +63,8 @@ export class InboxSession {
       ? loadPullRequestConfig(this.options.configPath)
       : loadPullRequestConfig()
     if (loaded.error) return { status: "config-error", error: loaded.error }
-    const fallback = loaded.config.profiles[root]
-      ? null
-      : (await resolveGitProjectContext(root)).remote
-    const profile = pullRequestProfileForRoot(loaded.config, root, fallback)
+    const fallback = loaded.config.scope ? null : (await resolveGitProjectContext(root)).remote
+    const profile = resolvePullRequestProfile(loaded.config, fallback)
     const host = assertAllowedGitHubHost(profile.host, [loaded.config.defaults.host, profile.host])
     if (!force && this.cache?.root === root && this.cache.host === host) {
       return { ...this.cache, fromCache: true }

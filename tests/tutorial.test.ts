@@ -108,9 +108,14 @@ describe("contextual tutorial", () => {
       const imports = [...source.matchAll(/from "([^"]+)"/g)].map((match) => match[1])
       expect(
         imports.filter((path) => path?.includes("/services/") || path?.includes("/hooks/")),
-      ).toEqual(
-        source.includes("remoteServerSetupInstructions") ? ["../services/remote-server-setup"] : [],
-      )
+      ).toEqual([
+        ...(source.includes("remoteServerSetupInstructions")
+          ? ["../services/remote-server-setup"]
+          : []),
+        ...(source.includes("useAgentAnimationFrame")
+          ? ["../hooks/use-agent-animation-frame"]
+          : []),
+      ])
       expect(source).not.toContain("Bun.spawn")
       expect(source).not.toContain("node:fs")
       expect(source).not.toContain("node:child_process")

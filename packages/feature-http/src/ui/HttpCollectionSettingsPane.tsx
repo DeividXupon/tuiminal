@@ -1,4 +1,5 @@
 import { useHttpCollectionSettingsKeyboard } from "../hooks/use-http-collection-settings-keyboard"
+import { withShortcutContext } from "@xupon/tuiminal-core/keyboard/react"
 import { useEffect, useMemo } from "react"
 import { useRenderer } from "@opentui/react"
 import { COLORS, focusedPanelBorder } from "@xupon/tuiminal-core/settings/theme"
@@ -13,7 +14,7 @@ import { HttpAuthEditor } from "./HttpAuthEditor"
 import { HttpRequestScripts } from "./HttpRequestScripts"
 import { HttpCollectionVariables } from "./HttpCollectionVariables"
 
-export function HttpCollectionSettingsPane({
+function HttpCollectionSettingsPaneView({
   settings,
   document,
   active,
@@ -198,3 +199,10 @@ function HttpCollectionSettingsContent({
     </>
   )
 }
+
+export const HttpCollectionSettingsPane = withShortcutContext(
+  "http",
+  "collection-settings",
+  HttpCollectionSettingsPaneView,
+  "http-collection-settings-pane",
+)

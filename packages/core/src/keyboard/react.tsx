@@ -1,4 +1,6 @@
 import { NativeShortcutScopes } from "./native-scopes"
+import { useActiveKeyboard } from "./use-active-keyboard"
+export { useActiveKeyboard } from "./use-active-keyboard"
 import {
   InputRenderable,
   EmbeddedTerminalRenderable,
@@ -9,7 +11,7 @@ import {
   type CliRenderer,
   type KeyEvent,
 } from "@opentui/core"
-import { useKeyboard, useRenderer } from "@opentui/react"
+import { type useKeyboard, useRenderer } from "@opentui/react"
 import {
   createContext,
   createElement,
@@ -175,24 +177,41 @@ export function remapShortcutForFocus<T extends ShortcutKey>(
   return remapShortcutKey(tool, context, key)
 }
 
-export function useConfiguredKeyboard(...[handler, options]: Parameters<typeof useKeyboard>) {
+export function useConfiguredKeyboard(
+  handler: Parameters<typeof useKeyboard>[0],
+  options?: NonNullable<Parameters<typeof useKeyboard>[1]> & { context?: string },
+) {
   const scope = useContext(Context)
   const renderer = useRenderer()
-  useKeyboard((key) => {
-    handler(
-      scope?.active
-        ? remapShortcutForFocus(scope.tool, scope.context, key, renderer.currentFocusedRenderable)
-        : key,
-    )
-  }, options)
+  useActiveKeyboard(
+    (key) => {
+      handler(
+        scope?.active
+          ? remapShortcutForFocus(
+              scope.tool,
+              options?.context ?? scope.context,
+              key,
+              renderer.currentFocusedRenderable,
+            )
+          : key,
+      )
+    },
+    scope?.active ?? true,
+    options,
+  )
 }
 
-export function useShortcutKeyHandler() {
+export function useShortcutKeyHandler(contextOverride?: string) {
   const scope = useContext(Context)
   const renderer = useRenderer()
   return <T extends ShortcutKey>(key: T): T =>
     scope?.active
-      ? remapShortcutForFocus(scope.tool, scope.context, key, renderer.currentFocusedRenderable)
+      ? remapShortcutForFocus(
+          scope.tool,
+          contextOverride ?? scope.context,
+          key,
+          renderer.currentFocusedRenderable,
+        )
       : key
 }
 

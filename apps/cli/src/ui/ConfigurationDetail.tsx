@@ -1,7 +1,7 @@
-import { useWorkspaceRepaint } from "@xupon/tuiminal-core/ui/workspace-repaint"
 import { translateUi, truncateDisplay } from "@xupon/tuiminal-core/i18n/index"
 import { COLORS } from "@xupon/tuiminal-core/settings/theme"
 import { InlineButton } from "@xupon/tuiminal-core/ui/InlineButton"
+import { useWorkspaceRepaint } from "@xupon/tuiminal-core/ui/workspace-repaint"
 import { GitConfigurationView } from "../features/components"
 import type { ConfigurationSection } from "../model/configuration-context"
 import {
@@ -17,8 +17,9 @@ import {
 import { ConfigurationDetailHeader } from "./ConfigurationDetailHeader"
 import type { ConfigurationModalProps } from "./configuration-modal-types"
 import { TerminalRemoteSettingsDetail } from "./TerminalRemoteSettingsDetail"
-import { TerminalSoundSettingsDetail } from "./TerminalSoundSettingsDetail"
 import { TerminalSettingsDetail } from "./TerminalSettingsDetail"
+import { TerminalSoundSettingsDetail } from "./TerminalSoundSettingsDetail"
+import { TerminalTtsSettingsDetail } from "./TerminalTtsSettingsDetail"
 
 function ActionDetail({
   section,
@@ -76,6 +77,7 @@ type ConfigurationDetailProps = Pick<
   | "onClose"
   | "onNavigationFocus"
   | "onTerminalAgentSoundsChange"
+  | "onTerminalTtsChange"
   | "onTerminalAgentCommandsChange"
   | "onTerminalRemoteProfilesList"
   | "onTerminalRemoteProfileActivate"
@@ -105,6 +107,7 @@ export function ConfigurationDetail({
   queryHistoryCount,
   tutorialLabel,
   onTerminalAgentSoundsChange,
+  onTerminalTtsChange,
   onTerminalAgentCommandsChange,
   onTerminalRemoteProfilesList,
   onTerminalRemoteProfileActivate,
@@ -125,6 +128,18 @@ export function ConfigurationDetail({
   contentWidth,
 }: ConfigurationDetailProps) {
   useWorkspaceRepaint(section)
+  if (section === "terminalTts")
+    return (
+      <TerminalTtsSettingsDetail
+        active={!navigationActive}
+        onBack={onNavigationFocus}
+        tts={settings.terminalTts}
+        onChange={onTerminalTtsChange}
+        notice={notice}
+        compact={compact}
+        contentWidth={contentWidth}
+      />
+    )
   if (section === "terminalSounds")
     return (
       <TerminalSoundSettingsDetail

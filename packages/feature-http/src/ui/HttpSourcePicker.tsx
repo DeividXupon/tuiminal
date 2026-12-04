@@ -11,12 +11,10 @@ import { HttpSourceCard } from "./HttpSourceCard"
 function HttpSourcePickerView({
   active,
   loading = false,
-  error = "",
   onSelect,
 }: {
   active: boolean
   loading?: boolean
-  error?: string
   onSelect: (source: HttpSourceMode) => void
 }) {
   const renderer = useRenderer()
@@ -90,14 +88,6 @@ function HttpSourcePickerView({
             onSelect={() => onSelect("postman")}
           />
         </box>
-        {error ? (
-          <text
-            id="http-source-error"
-            content={translateUi(error)}
-            fg={COLORS.danger}
-            marginTop={1}
-          />
-        ) : null}
       </box>
     </box>
   )

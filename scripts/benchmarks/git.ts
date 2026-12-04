@@ -182,26 +182,16 @@ export async function gitBenchmarks(parent: string): Promise<{
     prConfigPath,
     JSON.stringify({
       ...DEFAULT_PULL_REQUEST_CONFIG,
-      profiles: {
-        [root]: {
-          host: "github.com",
-          repositories: ["team/repo"],
-          sections: [{ id: "benchmark", title: "Benchmark", query: "is:open" }],
-        },
-      },
+      scope: { host: "github.com", repositories: ["team/repo"] },
+      sections: [{ id: "benchmark", title: "Benchmark", query: "is:open" }],
     }),
   )
   writeFileSync(
     issueConfigPath,
     JSON.stringify({
       ...DEFAULT_ISSUE_CONFIG,
-      profiles: {
-        [root]: {
-          host: "github.com",
-          repositories: ["team/repo"],
-          sections: [{ id: "benchmark", title: "Benchmark", query: "is:open" }],
-        },
-      },
+      scope: { host: "github.com", repositories: ["team/repo"] },
+      sections: [{ id: "benchmark", title: "Benchmark", query: "is:open" }],
     }),
   )
   const remoteIdentity = {

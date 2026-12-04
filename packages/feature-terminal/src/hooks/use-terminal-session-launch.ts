@@ -1,22 +1,14 @@
+import { terminalAgentEvents } from "./terminal-agent-events"
+import { createTerminalAgentRecovery } from "./terminal-agent-recovery"
 import type { LaunchContext, TerminalSize } from "./terminal-launch-context"
 import { basename } from "node:path"
 import type { EmbeddedTerminalRenderable } from "@opentui/core"
 import { translateUi } from "@xupon/tuiminal-core/i18n/index"
 import { useCallback, useRef } from "react"
-import type { AgentMessageHistoryEntry } from "../model/agent-message-history"
-import { agentProvider } from "../model/agent-provider"
-import type { AgentActivity, AgentState } from "../model/agent-state"
-import { cleanAgentTaskTitle } from "../model/agent-task-title"
-import {
-  type AgentSessionIntegration,
-  type TermAgentsCommand,
-  integratedAgentLaunch,
-} from "../model/sessions"
+import { type TermAgentsCommand, integratedAgentLaunch } from "../model/sessions"
 import { terminalExitMessage } from "../rendering/presentation"
-import { createAgentSoundObserver } from "../services/agent-sound-observer"
 import { AgentMonitor } from "../services/agent-monitor"
 import { startIntegratedAgentTerminal } from "../services/integrated-agent-terminal"
-import { OpenCodeSessionProjection } from "../services/opencode-session-projection"
 import { RemoteCodexCompatibilityError } from "../services/remote-codex-handshake"
 import {
   TERM_AGENTS_WORKING_DIRECTORY,
@@ -26,9 +18,10 @@ import {
 import { startWorkspaceTerminal } from "../services/terminal-backend"
 import type { TerminalLaunch, TerminalLaunches } from "../services/terminal-launches"
 import { stopTerminalBeforeRestart, TerminalRetirementError } from "../services/terminal-lifecycle"
+import { TmuxPaneClosedError } from "../services/tmux-mirror"
 import { notifyTerminalExit, useTerminalNotifications } from "./use-terminal-notifications"
 
-type ActiveLaunch = { handle: TermAgentsProcessHandle | null; ended: boolean }
+type ActiveLaunch = { handle: TermAgentsProcessHandle | null; ended: boolean; agentExited: boolean }
 
 function currentLaunch(
   id: string,
@@ -77,17 +70,31 @@ function finishTerminalExit(
   context: LaunchContext,
 ) {
   active.ended = true
+  active.agentExited =
+    launch.isCurrent() &&
+    !result.stopped &&
+    result.code === 0 &&
+    result.signal === null &&
+    Boolean(integratedAgentLaunch(command))
   if (
     context.handles.current.get(id) === active.handle &&
-    !(active.handle?.retainCloseAfterExit && active.handle.close)
+    (active.agentExited || !(active.handle?.retainCloseAfterExit && active.handle.close))
   )
     context.handles.current.delete(id)
   if (!launch.isCurrent()) return
   output.dispose()
   context.outputs.current.delete(id)
+  if (result.tmuxPaneClosed) {
+    context.closeFinishedSession(id, "tmux-pane-closed")
+    return
+  }
+  if (active.agentExited) {
+    context.closeFinishedSession(id, "agent-exited")
+    return
+  }
   if (command.kind === "shell" && !result.stopped) {
     if (!command.tmux) notifyTerminalExit(context.notify, command.label, result)
-    context.closeFinishedShell(id)
+    context.closeFinishedSession(id)
     return
   }
   const message = terminalExitMessage(command, result)
@@ -109,7 +116,11 @@ async function acceptStartedTerminal(
   active: ActiveLaunch,
   isCurrent: () => boolean,
   context: LaunchContext,
+  refocus: boolean,
 ) {
+  // A natural agent exit already retired the attachment. Cancelling the startup
+  // handle here could also stop a provider's persistent remote session.
+  if (active.agentExited) return
   if (!isCurrent()) {
     await (handle.cancelLaunch?.() ?? handle.close?.() ?? handle.stop())
     return
@@ -125,6 +136,7 @@ async function acceptStartedTerminal(
   context.updateSession(id, {
     busy: false,
     status: "running",
+    reconnecting: false,
     pid: handle.pid,
     backend: handle.backend ?? "native",
     ...(tmux ? { tmux } : {}),
@@ -136,7 +148,8 @@ async function acceptStartedTerminal(
         : `${command.label} iniciado em ${basename(TERM_AGENTS_WORKING_DIRECTORY)}.`,
     )
   }
-  if (!command.autoMirror && context.activeSession.current === id) context.focusTerminal(id)
+  if (refocus && !command.autoMirror && context.activeSession.current === id)
+    context.focusTerminal(id)
 }
 
 function failTerminalStart(
@@ -152,10 +165,15 @@ function failTerminalStart(
   output.dispose()
   if (context.outputs.current.get(id) === output) context.outputs.current.delete(id)
   if (!isCurrent() || launch.signal.aborted) return
+  if (error instanceof TmuxPaneClosedError) {
+    context.closeFinishedSession(id, "tmux-pane-closed")
+    return
+  }
   const message = error instanceof Error ? error.message : "Não foi possível iniciar a sessão."
   terminal.write(`\u001b[38;2;255;107;107m× ${translateUi(message)}\u001b[0m\r\n`)
   context.updateSession(id, {
     status: "failed",
+    reconnecting: false,
     pid: null,
     exitCode: 1,
     startError: message,
@@ -168,7 +186,7 @@ function failTerminalStart(
 
 async function launchTerminal(
   id: string,
-  clear: boolean,
+  clear: boolean | "reconnect",
   launch: TerminalLaunch,
   context: LaunchContext,
 ) {
@@ -177,45 +195,27 @@ async function launchTerminal(
   if (!command || !terminal) return
   const integration = integratedAgentLaunch(command)
   const isCurrent = () => currentLaunch(id, terminal, launch, context)
-  const sounds = createAgentSoundObserver(isCurrent)
   const stopped = await stopTerminalBeforeRestart({
     handle: context.handles.current.get(id),
-    close: clear,
+    close: clear === true,
     write: (data) => isCurrent() && terminal.write(data),
     onError: (message) => isCurrent() && context.setNotice(message),
   })
-  if (!stopped || !isCurrent()) return
+  if (!stopped || !isCurrent()) {
+    if (!stopped && isCurrent())
+      context.updateSession(id, { status: "failed", reconnecting: false })
+    return
+  }
   context.handles.current.delete(id)
   if (clear) terminal.write("\u001bc")
   const size = terminalSize(id, context)
   const output = beginAgentOutput(id, size, context)
-  if (integration && clear) context.clearAgentMessages(id)
-  const active: ActiveLaunch = { handle: null, ended: false }
-  let agentState: AgentState = "idle"
-  let agentActivity: AgentActivity = "thinking"
-  let agentTitle = cleanAgentTaskTitle(integration?.resumeTitle ?? "")
-  let hydrationRevision = 0
-  let agentTransport: AgentSessionIntegration["transport"] =
-    integration?.providerId === "claude" && !integration.remote
-      ? "screen"
-      : (integration?.transport ?? "screen")
-  const provider = agentProvider(integration?.providerId ?? "codex")
-  const openCodeSessions = new OpenCodeSessionProjection(id, provider, integration?.resumeThreadId)
-  const updateIntegratedAgent = () => {
-    if (!launch.isCurrent()) return
-    context.updateSession(id, {
-      agent: {
-        key: `${provider.id}-${agentTransport}:${id}`,
-        label: provider.label,
-        profile: provider.profile,
-        state: agentState,
-        activity: agentState === "working" ? agentActivity : null,
-        ...(agentTitle ? { taskTitle: agentTitle } : {}),
-      },
-      agentIntegration: { providerId: provider.id, transport: agentTransport },
-    })
-  }
-  if (integration?.providerId === "claude" && !integration.remote) updateIntegratedAgent()
+  if (integration && clear === true) context.clearAgentMessages(id)
+  const recovery =
+    integration && !command.tmux && !command.external
+      ? createTerminalAgentRecovery(id, integration, launch, output, context)
+      : null
+  const active: ActiveLaunch = { handle: null, ended: false, agentExited: false }
   const options = {
     cwd: integration?.remote
       ? TERM_AGENTS_WORKING_DIRECTORY
@@ -228,140 +228,31 @@ async function launchTerminal(
       output.write(data)
       context.terminals.current.get(id)?.write(data)
     },
-    onExit: (result: TermAgentsExit) =>
-      finishTerminalExit(id, command, result, launch, active, output, context),
-  }
-  const publishOpenCodeSessions = () => {
-    if (!launch.isCurrent()) return
-    const { active, messages } = openCodeSessions.snapshot()
-    if (active) context.updateAgentMessages(id, messages, true)
-    else context.clearAgentMessages(id)
-    context.updateSession(id, {
-      agent: active?.agent ?? {
-        key: `${provider.id}-${agentTransport}:${id}`,
-        label: provider.label,
-        profile: provider.profile,
-        state: "idle",
-        activity: null,
-      },
-      agentIntegration: { providerId: provider.id, transport: agentTransport },
-    })
+    onExit: (result: TermAgentsExit) => {
+      recovery?.exited(result.stopped || result.code === 0)
+      finishTerminalExit(id, command, result, launch, active, output, context)
+    },
   }
   try {
-    const events = {
-      onTaskFailed: sounds.onTaskFailed,
-      onActivity(activity: AgentActivity) {
-        sounds.observe("working")
-        agentActivity = activity
-        agentState = "working"
-        updateIntegratedAgent()
-      },
-      onState(state: AgentState) {
-        sounds.observe(state)
-        agentState = state
-        if (state === "working") agentActivity = "thinking"
-        updateIntegratedAgent()
-      },
-      onTitle(title: string) {
-        agentTitle = cleanAgentTaskTitle(title)
-        // While hooks are unavailable, the screen observer owns state and title.
-        if (agentTransport !== "screen") updateIntegratedAgent()
-      },
-      onUserMessage(message: AgentMessageHistoryEntry) {
-        if (!launch.isCurrent()) return
-        context.updateAgentMessages(id, [message], false)
-      },
-      onUserMessageHistory(messages: readonly AgentMessageHistoryEntry[], replace: boolean) {
-        if (!launch.isCurrent()) return
-        context.updateAgentMessages(id, messages, replace)
-      },
-      onError(message: string) {
-        if (!launch.isCurrent()) return
-        context.setNotice(`${provider.label}: ${translateUi(message)}`)
-      },
-    }
     active.handle = integration
       ? await startIntegratedAgentTerminal(
           integration,
           options,
-          {
-            codex: {
-              ...events,
-              onHydrated(thread) {
-                if (!launch.isCurrent()) return
-                sounds.reset(thread.state)
-                agentState = thread.state
-                updateIntegratedAgent()
-                if (integration.remote) {
-                  hydrationRevision += 1
-                  context.updateSession(id, {
-                    remoteCodexHydration: { ...thread, revision: hydrationRevision },
-                    remoteAgentHydration: { ...thread, revision: hydrationRevision },
-                  })
-                }
-              },
-            },
-            claude: {
-              ...events,
-              onObserved() {
-                if (agentTransport === "hooks") return
-                agentTransport = "hooks"
-                updateIntegratedAgent()
-              },
-              onBackground() {
-                agentTransport = "background"
-              },
-              onHydrated(thread) {
-                if (!launch.isCurrent() || !integration.remote) return
-                hydrationRevision += 1
-                context.updateSession(id, {
-                  remoteAgentHydration: { ...thread, revision: hydrationRevision },
-                })
-              },
-            },
-            openCode: {
-              ...events,
-              onSessionUpdated(hydration) {
-                if (!launch.isCurrent()) return
-                openCodeSessions.upsert(hydration)
-                publishOpenCodeSessions()
-              },
-              onSessionRemoved(sessionId) {
-                if (!launch.isCurrent()) return
-                openCodeSessions.remove(sessionId)
-                publishOpenCodeSessions()
-              },
-              onActiveSessionChanged(sessionId) {
-                if (!launch.isCurrent()) return
-                openCodeSessions.activate(sessionId)
-                sounds.reset(openCodeSessions.snapshot().active?.agent.state ?? "idle")
-                if (openCodeSessions.has(sessionId)) publishOpenCodeSessions()
-              },
-              onHydrated(hydration) {
-                if (!launch.isCurrent() || !integration.remote) return
-                const projected = openCodeSessions.snapshot()
-                if (projected.sessions.length > 0 && projected.active?.id !== hydration.session.id)
-                  return
-                hydrationRevision += 1
-                const latest = hydration.messages.at(-1)
-                context.updateSession(id, {
-                  remoteAgentHydration: {
-                    revision: hydrationRevision,
-                    threadId: hydration.session.id,
-                    state: hydration.state,
-                    latestTurnStatus:
-                      latest?.status === "queued" ? "inProgress" : (latest?.status ?? null),
-                    waitingOnApproval: hydration.waitingOnApproval,
-                  },
-                })
-              },
-            },
-          },
+          terminalAgentEvents(id, integration, launch, context, recovery, clear === "reconnect"),
           launch.signal,
         )
       : await startWorkspaceTerminal(command, options, launch.signal)
-    await acceptStartedTerminal(id, command, active.handle, active, isCurrent, context)
+    await acceptStartedTerminal(
+      id,
+      command,
+      active.handle,
+      active,
+      isCurrent,
+      context,
+      clear !== "reconnect",
+    )
   } catch (error) {
+    recovery?.dispose()
     failTerminalStart(id, error, launch, isCurrent, terminal, output, context)
   }
 }
@@ -371,7 +262,7 @@ export function useTerminalSessionLaunch(notice: string, context: Omit<LaunchCon
   const contextRef = useRef<LaunchContext>({ ...context, notify })
   contextRef.current = { ...context, notify }
   return useCallback(
-    (id: string, clear = false) =>
+    (id: string, clear: boolean | "reconnect" = false) =>
       contextRef.current.launches.current.run(id, (launch) =>
         launchTerminal(id, clear, launch, contextRef.current),
       ),

@@ -11,7 +11,12 @@ inspection is bounded to 1,000 entries and 1 MiB per file (8 MiB per local scan)
 an ellipsis marks partial counts. A failed read retains the previous context;
 contexts without counts retain the localized Changed fallback.
 Outside a repository it shows the current folder and No Git. The strip has its own
-layout row and never covers permanent terminal content. A recognized agent also shows
+layout row and never covers permanent terminal content. The empty space before and
+between its tags uses the agent's reserved identity color, including while idle.
+Tags and buttons retain their own backgrounds, and the terminal content retains its
+original background. Sessions without an assigned agent color use the host-reported
+RGB background; an unreported background retains the last known color.
+A recognized agent also shows
 a left-aligned Local or Remote tag, using distinct semantic colors and the same
 traveling text shimmer as Terminal shortcut hints; only integrated remote agents are
 classified as Remote. The remaining metadata stays right-aligned. The strip follows
@@ -52,6 +57,7 @@ or expands its rows, and that fold state is restored per project;
 empty folders stay out of the sidebar. Terminals lists only terminals without a running recognized
 agent, including completed custom commands whose output is retained. A naturally
 exited interactive shell is closed and removed from the workspace.
+An integrated agent's terminal is also removed after a clean exit from its interface.
 Running agents appear exclusively in Agents, regardless of their activity state.
 A session item uses two rows. The first shows its colored process marker, terminal
 name and a right-aligned localized state. A live shell waiting at its prompt is
@@ -96,7 +102,7 @@ finished custom commands keep their last name and output. Renaming through `[E]`
 the rest of the session, including restarts. Name updates preserve pane instances,
 focus, section placement and the original command used for restart.
 
-A separate Agents list comes first and targets 40% of the sidebar, with at
+A separate Agents list comes first and targets 60% of the sidebar, with at
 least four rows when space allows.
 Each clickable agent row shows a colored state marker, agent name, right-aligned
 activity/status, and the agent's task/session title beneath. Integrated agents use
@@ -286,7 +292,8 @@ Claude settings, transcript or credential is read or changed. Failed or cancelle
 setup stops only the background session that launch created, never a reused session.
 Application shutdown closes the PTY attachment and shared observer but leaves the
 supervisor-owned turn running; explicit pane close additionally resolves its short ID through
-the public command and runs `claude stop`, even if the attachment has already exited.
+the public command and runs `claude stop`. This action stays available after an
+attachment failure.
 Remote versions from 2.1.63 through 2.1.284 retain the previous foreground lifecycle:
 their SSH TUI, hook receiver and reverse tunnel remain pane-owned and stop together.
 
@@ -336,9 +343,12 @@ version, the applicable [`codex update`](https://learn.chatgpt.com/docs/develope
 or [`opencode upgrade`](https://opencode.ai/v2/docs/cli/commands/) command, and the
 official POSIX installer alternative. Tuiminal does not prefill or execute any command.
 Codex reports keep the installed remote CLI, daemon, and connected app-server versions
-separate. A service version mismatch preserves the CLI versions and shows manual
-service restart guidance for when no sessions are in use, instead of CLI installer
-commands. Tuiminal never restarts the shared service automatically.
+separate. A service version mismatch preserves the CLI versions. The local guide
+directs the user to the remote terminal, whose guide shows
+`codex app-server daemon update --from-cli` to update and restart the service using
+the installed CLI package. It advises waiting until no tasks are active or queued
+and warns that restarting may interrupt work. Tuiminal never restarts the shared
+service automatically.
 The split's inline `[Esc]` and `[Enter]` actions own their keyboard scope.
 Revalidation failure leaves both terminals and the refreshed report open; success
 closes only those two terminals and retries the exact original profile, directory and
@@ -367,6 +377,7 @@ side-by-side Actions and Agents boxes inside the modal's single outer border;
 `[←/→]` or `[H/L]` changes the active box, while `[↑/↓]` or `[J/K]` moves inside it.
 Every action
 is a vertical two-line row: bracketed shortcut and name first, then a short description.
+One blank row separates actions, matching the spacing between agent conversations.
 The name uses the palette's primary text color so it stays light in dark mode and dark
 in light mode. Colored, localized tags align at the opposite end of the title row and
 classify agent-only features, general features, terminal operations, sidebar operations,
@@ -377,7 +388,8 @@ synchronizes its project to a protected local copy.
 Inside the narrow tmux helper pane, the same menu is a borderless, full-width bottom
 sheet. Actions and Agents become clickable tabs, `[←/→]` or `[H/L]` switches tabs, and
 only the active tab's content is rendered.
-Agents contains Global, Codex, Claude, and OpenCode tabs. The tab strip is flanked by
+The Agents panel is headed Resume conversation and contains All, Codex, Claude,
+and OpenCode tabs. All is the global projection. The tab strip is flanked by
 `[Z←]` and `[→V]`; either the displayed controls or those keys move between providers
 whenever Agents owns navigation. The active tab carries the animated loader while its
 provider sources are still loading. Agent-list navigation stops at the first and last
@@ -389,33 +401,38 @@ last-interaction time. Provider tabs initially expose up to 12 conversations fro
 origin. Reaching the list bottom requests 12 more from every origin that still has data,
 with a safety cap of 120 conversations per provider and origin. Existing cached rows remain
 interactive while an initial or incremental loader is visible. Codex uses app-server
-`thread/list`; OpenCode uses its official JSON session list with the public server API
+`thread/list`; local initial and incremental reads request indexed metadata with
+`useStateDbOnly` so rollout scanning and repair do not delay the rows. An unavailable
+index or an empty first indexed page falls back to the ordinary listing over the same
+connection. Explicit searches allow metadata repair to discover unindexed conversations.
+OpenCode uses its official JSON session list with the public server API
 as fallback. The lists cover recent conversations across the corresponding local or
 SSH host. Each provider and source refreshes independently. A valid OpenCode CLI list
 remains available if its optional response hydration fails, and SSH login banners cannot
 invalidate its marked JSON payload. The remote Claude roster has a 12-second bound and
-keeps cached rows on failure. One source never erases the other. Every row presents
-Local or Remote as a colored tag
-with its own palette-aware background; remote rows keep their profile name beside the
-tag as user data. Each item has three lines: name and state; the prompt preview in the
-palette's primary black-or-white text color, introduced by a border-colored `└` aligned
-directly below the state marker; then origin, optional remote profile, the project name
-derived from the final `cwd` segment, and the Git-colored optional `gitInfo.branch`. The
-title uses the low-contrast raised-panel background, and a
-border-colored horizontal rule fills the space between it and the right-aligned state.
-Three `▌` cells form a rail beside the item: unselected rows alternate subdued border
-and raised-panel colors, while the selected row uses the brighter Terminal accent.
+keeps cached rows on failure. One source never erases the other. Each item has three
+aligned lines, with one blank row separating items: a prominent title with right-aligned recency or live state; provider,
+project name and Local or Remote location as three separate padded tags; then the prompt preview. Remote locations
+include the profile name as user data. The project name comes from the final `cwd`
+segment, falling back to the path when unavailable. The tags have theme-aware backgrounds
+and a one-column gap; project and remote profile text truncate first to keep all three
+tags visible in narrow layouts. Provider and project tags align left; the Local or
+Remote tag aligns right. Provider tags reuse the shared branded wordmark and its
+logo colors. Local and Remote tags use distinct semantic colors.
+The preview uses the palette's secondary text color. Only the selected item has a `▸` marker and a raised
+background across all three lines; its title uses the focus accent. Titles and
+metadata truncate to the available display width without overlapping the state.
 The modal has no instructional footer; its panels use the available height.
 Project and branch also participate in filtering. A
 short-lived owned provider connection loads each local list and bounded public history
 when Terminal becomes active, even before an integrated pane exists; integrated panes
-keep it current afterward. An agent row shows `[Enter]`, its
-name, prompt preview and live state. Idle rows append the elapsed time since their last
-activity using the palette's primary text color, which stays bright on dark palettes
-and dark on light palettes. Focusing an agent keeps that row intact and shows up to three wrapped lines
-of its latest public `agentMessage` below the Agents list; the response follows
-`[↑/↓]` selection. Its marker, title, state and response use semantic state/focus
-colors. Selecting it opens a new section running the matching provider's official TUI.
+keep it current afterward. Idle rows show localized elapsed time since their last
+activity instead of an Idle label; working, blocked and failed rows retain a semantic
+state marker and label. Focusing a conversation keeps its row intact and shows up to
+three wrapped lines of its latest public `agentMessage` below the list, under Latest
+response. An optional branch line appears only in this detail panel. The branch and
+response follow `[↑/↓]` selection. Selecting a conversation opens a new section running
+the matching provider's official TUI.
 Codex resumes through its relay; OpenCode attaches with the exact `--session` and source
 directory. Provider and source identity are stable, so a resume never changes tools or
 silently falls back from remote to local. `[/]` focuses one filter for actions and agents.
@@ -435,6 +452,11 @@ selects Global and requests up to 120 summaries per source in one refresh rather
 six sources load independently. Local Claude queries
 the official `claude agents --json --all` roster and merges its background sessions with
 foreground sessions already known to Tuiminal; it does not scan private transcripts.
+The local Claude index is published before that query starts. Background discovery has a
+three-second deadline, followed by at most 250 ms of owned-process termination grace;
+cancelled probes also release their output readers. Its JSON output is bounded to 1 MiB
+instead of the 64 KiB compatibility-probe default, and retained summaries still cap at
+120. A timeout or invalid roster preserves indexed matches and allows an explicit retry.
 Optional Codex/OpenCode response details share a 1.5-second budget per source after the
 list is available; a slow history read does not extend this budget for each row or batch.
 For a valid OpenCode CLI list, that budget also includes optional compatibility and server
@@ -457,7 +479,13 @@ Terminals rows receive a key (`[1]`, `[2]`, … `[9]`), ordered as displayed wit
 Agents first. Type its key to activate that existing pane; collapsed terminal
 folders do not receive a key. `[Alt+1–5]` keeps its global tool
 navigation role: Database, Git, Runner, HTTP, and Term Agents. `[,]` opens
-settings, and `[Q]` requests application exit. In the Terminal header these global
+settings, and `[Q]` requests application exit. With active or starting terminals,
+exit opens a Yes/No confirmation above notifications. `[Enter]` or Yes stops owned
+native processes, detaches persistent sessions, and closes the application; No,
+`[Esc]`, or `[Ctrl+C]` cancels and restores terminal focus without stopping anything.
+Pending launches are cancelled before shutdown waits for their cleanup. HTTP
+unsaved changes, when present, appear in the same confirmation. Repeated confirmation
+cannot start concurrent shutdowns. In the Terminal header these global
 shortcut tokens remain muted until the Master Key is active, when they use the fixed
 blue brand accent. The temporary `[1]`–`[9]` sidebar labels use that same blue without
 changing the sidebar's geometry. The sidebar's New agent button opens the agent
@@ -821,6 +849,10 @@ sessions disappear on detach while the `tuiminal` session and its windows remain
 The private server keeps mouse mode enabled so the wheel enters tmux copy mode and
 scrolls pane history while its client occupies the embedded terminal's alternate
 screen. Native terminals use the embedded terminal's own bounded scrollback.
+The embedded terminal forwards mouse presses and releases in pane-relative
+coordinates when the child requests mouse reports. Holding `[Alt]` and clicking a
+visible, single-line HTTP or HTTPS URL opens it in the system browser. That
+gesture stays in Tuiminal so the same click reaches the browser opener only once.
 Each embedded pane loads the hosting terminal's reported ANSI colors 0–15,
 default foreground/background and cursor color. Available colors are applied to
 existing content without restarting its PTY; explicit RGB output retains its own
@@ -858,7 +890,10 @@ Recognized running mirrors appear only in Agents; an owned pane returns to Termi
 when its agent ends, while an external pane returns to tmux. Linked windows
 are deduplicated by socket and pane ID, with no fixed terminal-count limit.
 Closing a mirror dismisses that pane for the current execution, so the next scan
-does not reopen it. Failed/disconnected mirrors remain visible instead of being retried repeatedly.
+does not reopen it. A borrowed mirror closes when its source process exits or tmux
+removes the source pane. Dead external panes retained by `remain-on-exit` are skipped
+during discovery.
+Capture failures without confirmation that the pane closed remain visible in the workspace.
 Set `TUIMINAL_TERMINAL_AUTO_MIRROR=0` before launching to disable external automatic
 discovery; owned persistent panes are still restored. This is independent of the
 backend for newly created terminals. Tests, documentation
@@ -967,8 +1002,22 @@ hidden or scrolled. No agent hooks, credentials, project files or integration
 settings are changed. Recognition and activity are heuristic; registration of an
 additional agent command gives it an identity, not a lifecycle profile.
 
+Integrated Codex, Claude Code and OpenCode panes watch explicit transport failures
+and recognized live connection-error controls. After three continuous minutes,
+Tuiminal detaches the owned client and reopens the exact observed conversation,
+using the same provider, local directory or remote profile/directory. The pane,
+placement, focus and companion state remain mounted. The loading surface explains
+that the connection was lost for three minutes and the conversation is reopening.
+Unsent drafts may be discarded; recovery never replays input or submits a message.
+No recovery runs without a known conversation ID, for ordinary/custom shells or
+borrowed/external terminals, or merely because output is quiet. A recovered
+connection cancels the countdown; closing, replacing or tearing down a launch
+cancels its watchdog. Each launch attempts recovery once. A failed replacement
+shows its startup error and stops automatic attempts. Remote recovery detaches
+only owned attachments; it never stops a shared daemon or background session.
+
 The Terminal workspace uses the shared plasma loading surface only for blocking waits:
-integrated agent startup, selected-directory validation, SSH alias loading, and initial
+integrated agent startup or automatic reconnection, selected-directory validation, SSH alias loading, and initial
 Live Diff project discovery. Background Git discovery and directory autocomplete stay
 interactive and use inline status instead of covering their results.
 

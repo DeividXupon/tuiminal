@@ -13,13 +13,16 @@ import type { CodexObservedUserMessage } from "./codex-message-history"
 import { CodexMessageHistoryObserver } from "./codex-message-history-observer"
 import { codexResumeThreads, resumeListFrame } from "./codex-resume"
 import { CodexTaskTitleObserver } from "./codex-task-title-observer"
+import type { AgentSpeechEvents } from "../model/agent-speech"
 
 type RecordValue = Record<string, unknown>
 
 export type { CodexHydratedThread } from "../model/remote-codex"
 export { codexAppServerActivity, codexAppServerState } from "./codex-activity-observer"
 
-export type CodexAppServerEvents = {
+export type CodexAppServerEvents = AgentSpeechEvents & {
+  onPendingInput?: (pending: boolean) => void
+  onConnectionState?: (connected: boolean) => void
   onTaskFailed?: () => void
   onActivity: (activity: CodexActivity) => void
   onState: (state: CodexState) => void
@@ -94,10 +97,15 @@ export function inspectUpstreamFrame(
     const resumeResponse =
       typeof message.id === "string" && relay.resumeRequestIds.delete(message.id)
     if (resumeResponse) {
-      publishCodexResumeThreads(
-        codexResumeThreads(message, relay.remoteProfileId, relay.remoteProfileName),
-        relay.remoteProfileId,
-      )
+      try {
+        publishCodexResumeThreads(
+          codexResumeThreads(message, relay.remoteProfileId, relay.remoteProfileName),
+          relay.remoteProfileId,
+        )
+      } catch {
+        // A failed internal refresh must retain cached rows and stay off the TUI connection.
+      }
+      return true
     }
     if (message.method === "item/completed") {
       const params = object(message.params)
@@ -111,14 +119,13 @@ export function inspectUpstreamFrame(
     }
     relay.activity.observeServer(message, events)
     const historyResponse =
-      !resumeResponse &&
       !titleResponse &&
       relay.history.observeServer(
         message,
         {
           ...events,
           onHydrated(thread) {
-            relay.activity.hydrate(thread)
+            relay.activity.hydrate(thread, events)
             events.onHydrated?.(thread)
           },
         },
@@ -127,7 +134,7 @@ export function inspectUpstreamFrame(
     if (message.method === "turn/completed") refreshThreadName(relay)
     if (message.method === "turn/completed" || message.method === "thread/name/updated")
       requestResumeThreads(relay, relayId)
-    return titleResponse || resumeResponse || historyResponse
+    return titleResponse || historyResponse
   } catch {
     // Preserve the original frame even if it cannot be inspected.
     return false

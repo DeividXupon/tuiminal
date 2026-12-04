@@ -58,30 +58,19 @@ async function key(name: string, ctrl = false) {
 }
 
 const footerIds = [
-  "runner-footer-log",
   "runner-footer-open",
+  "runner-footer-log",
   "runner-footer-multi",
-  "runner-footer-history",
-  "runner-footer-environment",
-  "runner-footer-remove",
-  "runner-configuration",
-  "runner-footer-copy",
-  "runner-footer-export",
-  "runner-footer-clear",
+  "runner-footer-zoom",
   "runner-action-palette-open",
 ]
 
 const logFooterIds = [
   "runner-footer-list",
-  "runner-footer-scroll",
   "runner-footer-filter",
-  "runner-footer-stream",
-  "runner-footer-timestamps",
-  "runner-footer-copy",
-  "runner-footer-export",
-  "runner-footer-clear",
-  "runner-footer-multi",
   "runner-footer-history",
+  "runner-footer-multi",
+  "runner-footer-zoom",
   "runner-action-palette-open",
 ]
 
@@ -104,7 +93,7 @@ function expectFooterItems(footerId: string, ids: string[]) {
 }
 
 test.each(LANGUAGE_OPTIONS.map(({ id }) => id))(
-  "Runner keeps all footer actions and the centered new-tab action visible in %s",
+  "Runner keeps contextual footer actions and project controls visible in %s",
   async (language) => {
     updateUiSettings({ language, layout: "framed" })
     tui = await testRender(<Runner active />, { width: 140, height: 36 })
@@ -132,12 +121,12 @@ test.each(LANGUAGE_OPTIONS.map(({ id }) => id))(
       const tabs = node("runner-project-tabs")
       const newTab = node("runner-project-new")
       const summary = node("runner-project-summary")
-      expect(newTab.screenX).toBeGreaterThanOrEqual(tabs.screenX + tabs.width)
+      expect(newTab.screenY).toBeGreaterThanOrEqual(tabs.screenY + tabs.height)
       expect(newTab.screenX + newTab.width).toBeLessThanOrEqual(summary.screenX)
       expect(newTab.screenY).toBeGreaterThanOrEqual(header.screenY)
       expect(newTab.screenX + newTab.width).toBeLessThanOrEqual(width)
       expect(view.captureCharFrame()).toContain(translateUi("[N] Nova aba", language))
-      expect(view.captureCharFrame()).toContain(translateUi("[Del] Remover salvo", language))
+      expect(view.captureCharFrame()).toContain(translateUi("[Z] Ampliar", language))
       expect(view.captureCharFrame()).toContain(translateUi("[?] Ações", language))
       expect(view.captureCharFrame()).not.toContain("[R]")
       const input = node("runner-command-input")
@@ -158,7 +147,7 @@ test.each(LANGUAGE_OPTIONS.map(({ id }) => id))(
       const logPanel = node("runner-log-scroll")
       expect(logPanel.screenY + logPanel.height).toBeLessThanOrEqual(logFooter.screenY)
       expectFooterItems("runner-log-footer", logFooterIds)
-      expect(view.captureCharFrame()).toContain(translateUi("[T] Horários", language))
+      expect(view.captureCharFrame()).toContain(translateUi("[S] Histórico", language))
       await key("h")
       await settle(() => view.renderer.currentFocusedRenderable?.id === "runner-command-list")
     }
@@ -190,8 +179,7 @@ test.each([60, 140])(
       await settle(commandFocused)
 
       await click("runner-project-new")
-      await settle(() => Boolean(view.renderer.root.findDescendantById("runner-project-list")))
-      expect(view.captureCharFrame()).toContain("PROJETOS")
+      await settle(() => view.captureCharFrame().includes("PROJETOS"))
       await key("ESCAPE")
       await settle(commandFocused)
 
@@ -200,6 +188,7 @@ test.each([60, 140])(
       await key("m", true)
       await settle(commandFocused)
 
+      await key("l")
       await click("runner-footer-history")
       await settle(
         () => view.renderer.currentFocusedRenderable?.id.startsWith("runner-history-") ?? false,
@@ -210,7 +199,7 @@ test.each([60, 140])(
       await settle(commandFocused)
 
       const previousScans = discovery.mock.calls.length
-      await click("runner-scan")
+      await key("d")
       await settle(() => discovery.mock.calls.length > previousScans && commandFocused())
       await key("n")
       await settle(() => Boolean(view.renderer.root.findDescendantById("runner-project-list")))
@@ -227,7 +216,7 @@ test.each([60, 140])(
   },
 )
 
-test("expanded log footer filters, copies, exports and clears an isolated execution", async () => {
+test("contextual log actions filter, copy, export and clear an isolated execution", async () => {
   const root = mkdtempSync(join(tmpdir(), "runner-footer-"))
   const before = new Set(activeProcesses)
   const owned = () => [...activeProcesses].filter((handle) => !before.has(handle))
@@ -249,9 +238,7 @@ test("expanded log footer filters, copies, exports and clears an isolated execut
     tui = await testRender(<Runner active />, { width: 80, height: 30 })
     const view = tui
     await settle(() => view.renderer.currentFocusedRenderable?.id === "runner-command-list")
-    for (const id of ["runner-footer-copy", "runner-footer-export", "runner-footer-clear"]) {
-      expect(node(id)).toHaveProperty("disabled", true)
-    }
+    expect(view.renderer.root.findDescendantById("runner-footer-copy")).toBeUndefined()
     await key("RETURN")
     await settle(() => view.captureCharFrame().includes("footer-output") && owned().length === 0)
     await click("runner-footer-log")
@@ -263,23 +250,23 @@ test("expanded log footer filters, copies, exports and clears an isolated execut
     expect(view.captureCharFrame()).toContain("footer-error")
     await key("ESCAPE")
     await key("l")
-    await click("runner-footer-stream")
+    await key("v")
     expect(view.captureCharFrame()).not.toContain("footer-error")
     await key("v")
     await settle(() => view.captureCharFrame().includes("footer-error"))
-    await click("runner-footer-timestamps")
+    await key("t")
     expect(view.captureCharFrame()).toMatch(/\d{2}:\d{2}:\d{2}/)
     await key("t")
     expect(view.captureCharFrame()).not.toMatch(/\d{2}:\d{2}:\d{2}/)
     const copy = spyOn(view.renderer, "copyToClipboardOSC52").mockReturnValue(true)
     try {
-      await click("runner-footer-copy")
+      await key("y")
       expect(copy.mock.calls[0]?.[0]).toContain("footer-output")
       await click("runner-footer-list")
       await settle(() => view.renderer.currentFocusedRenderable?.id === "runner-command-list")
-      await click("runner-footer-copy")
+      await key("y")
       expect(copy).toHaveBeenCalledTimes(2)
-      expect(view.captureCharFrame()).toContain("[Ctrl+X] Exportar log")
+      expect(view.captureCharFrame()).toContain("[?] Ações")
       await key("x", true)
       expect(node("runner-project-tab-0")).toBeDefined()
       const exports = readdirSync(join(root, "tuiminal-logs"))
@@ -290,10 +277,14 @@ test("expanded log footer filters, copies, exports and clears an isolated execut
         "footer-output",
       )
       await click("runner-footer-log")
-      await click("runner-footer-clear")
+      await key("c")
       await settle(() => !view.captureCharFrame().includes("footer-error"))
-      expect(node("runner-footer-copy")).toHaveProperty("disabled", true)
-      expect(node("runner-footer-export")).toHaveProperty("disabled", true)
+      await key("?")
+      await settle(() => view.renderer.currentFocusedRenderable?.id === "runner-action-palette")
+      await key("/")
+      await act(async () => view.mockInput.typeText("copiar log"))
+      await settle(() => view.captureCharFrame().includes("Nenhum log disponível"))
+      expect(view.captureCharFrame()).toContain("Nenhum log disponível")
     } finally {
       copy.mockRestore()
     }

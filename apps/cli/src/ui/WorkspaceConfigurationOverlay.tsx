@@ -64,6 +64,7 @@ export function WorkspaceConfigurationOverlay({
         onSectionChange={selectSection}
         onSectionFocus={focusSection}
         onNavigationFocus={focusNavigation}
+        onTerminalTtsChange={(terminalTts) => applySettings({ terminalTts })}
         onTerminalAgentSoundsChange={(terminalAgentSounds) =>
           applySettings({ terminalAgentSounds })
         }

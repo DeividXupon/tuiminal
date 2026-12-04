@@ -1,6 +1,7 @@
 import type { TextProps } from "@opentui/react"
 import { useMemo } from "react"
 import { useShortcutHint } from "../keyboard/react"
+import { shortcutLabel, type ShortcutRef } from "../keyboard/bindings"
 import { translateUi } from "../i18n/index"
 import { useShortcutAnimation } from "./shortcut-animation"
 import { type ShortcutAnimation, shortcutContent } from "./shortcut-content"
@@ -9,6 +10,8 @@ export { ShortcutAnimationBoundary, useShortcutAnimation } from "./shortcut-anim
 
 type ShortcutTextProps = Omit<TextProps, "content" | "children"> & {
   content: string
+  /** When provided, content is label text and the hint comes from this exact action. */
+  shortcutRef?: ShortcutRef | undefined
   shortcutMapping?: boolean
   highlight?: boolean
   shortcutsMuted?: boolean | undefined
@@ -23,6 +26,7 @@ type ShortcutTextProps = Omit<TextProps, "content" | "children"> & {
 /** One native text node: keeps hit areas, wrapping and inherited label colors. */
 export function ShortcutText({
   content,
+  shortcutRef,
   highlight = true,
   shortcutMapping = true,
   shortcutsMuted = false,
@@ -32,7 +36,16 @@ export function ShortcutText({
   actionKeys,
   ...props
 }: ShortcutTextProps) {
-  const translated = useShortcutHint(translateUi(content), highlight && shortcutMapping)
+  const text = useShortcutHint(translateUi(content), highlight && shortcutMapping && !shortcutRef)
+  const leading = text.match(/^\s*/)?.[0] ?? ""
+  const trailing = text.trim() ? (text.match(/\s*$/)?.[0] ?? "") : ""
+  const translated = shortcutRef
+    ? leading +
+      [shortcutLabel(shortcutRef.tool, shortcutRef.context, shortcutRef.action), text.trim()]
+        .filter(Boolean)
+        .join(" ") +
+      trailing
+    : text
   const defaultAnimation = useShortcutAnimation(
     !shortcutsMuted &&
       shortcutAnimation === undefined &&

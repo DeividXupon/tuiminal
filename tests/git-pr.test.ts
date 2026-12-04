@@ -100,10 +100,11 @@ describe("Git Diffs/PR workspace", () => {
     expect(gitHistoryNavigationDelta("p")).toBe(0)
   })
 
-  test("resolves the three responsive PR compositions", () => {
+  test("stacks PR panels whenever the side-by-side layout does not fit", () => {
     expect(resolvePullRequestLayout(140, 30)).toBe("side-by-side")
     expect(resolvePullRequestLayout(90, 24)).toBe("stacked")
-    expect(resolvePullRequestLayout(60, 18)).toBe("single")
+    expect(resolvePullRequestLayout(60, 18)).toBe("stacked")
+    expect(resolvePullRequestLayout(40, 12)).toBe("stacked")
   })
 
   test("bounds rows and cycles preview tabs", () => {

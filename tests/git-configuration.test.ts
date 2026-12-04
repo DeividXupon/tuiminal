@@ -24,15 +24,11 @@ import {
 } from "../packages/feature-git/src/model/git-configuration"
 import {
   DEFAULT_ISSUE_CONFIG,
-  issueProfileForRoot,
+  resolveIssueProfile,
 } from "../packages/feature-git/src/model/issue/config"
 import {
-  gitDiffsTargetForScope,
-  parseGitDiffsConfig,
-} from "../packages/feature-git/src/model/local-target"
-import {
   DEFAULT_PULL_REQUEST_CONFIG,
-  pullRequestProfileForRoot,
+  resolvePullRequestProfile,
 } from "../packages/feature-git/src/model/pr/config"
 import { parseGitHubRemote } from "../packages/feature-git/src/model/repository"
 import { createPathTreeOptions } from "../packages/feature-git/src/rendering/file-tree"
@@ -47,10 +43,6 @@ import {
   loadLocalGitTarget,
   switchLocalGitBranch,
 } from "../packages/feature-git/src/services/local-target"
-import {
-  loadGitDiffsConfig,
-  updateGitDiffsTarget,
-} from "../packages/feature-git/src/storage/local/config"
 import { comparisonSelectorArrangement } from "../packages/feature-git/src/ui/base/GitComparisonSelector"
 import { DEMO_PULL_REQUESTS } from "../packages/feature-git/src/model/pr/fixtures"
 import { DEMO_ISSUES } from "../packages/feature-git/src/model/issue/fixtures"
@@ -107,21 +99,18 @@ describe("Git configuration scope", () => {
       remote: { host: "github.com", repository: "team/current" },
     })
     expect(
-      pullRequestProfileForRoot(DEFAULT_PULL_REQUEST_CONFIG, context.root, context.remote)
-        .repositories,
+      resolvePullRequestProfile(DEFAULT_PULL_REQUEST_CONFIG, context.remote).repositories,
     ).toEqual(["team/current"])
-    expect(
-      issueProfileForRoot(DEFAULT_ISSUE_CONFIG, context.root, context.remote).repositories,
-    ).toEqual(["team/current"])
+    expect(resolveIssueProfile(DEFAULT_ISSUE_CONFIG, context.remote).repositories).toEqual([
+      "team/current",
+    ])
 
     const outside = join(temporaryDirectory, "outside")
     mkdirSync(outside)
     const outsideContext = await resolveGitProjectContext(outside)
     expect(outsideContext.isRepository).toBe(false)
-    expect(
-      pullRequestProfileForRoot(DEFAULT_PULL_REQUEST_CONFIG, outsideContext.root).repositories,
-    ).toEqual([])
-    expect(issueProfileForRoot(DEFAULT_ISSUE_CONFIG, outsideContext.root).repositories).toEqual([])
+    expect(resolvePullRequestProfile(DEFAULT_PULL_REQUEST_CONFIG).repositories).toEqual([])
+    expect(resolveIssueProfile(DEFAULT_ISSUE_CONFIG).repositories).toEqual([])
   })
 
   test("keeps ALL explicit and synchronizes a repository selection", () => {
@@ -325,7 +314,9 @@ describe("local Diffs target", () => {
   })
 
   test("maps comparison and picker shortcuts without stealing search input keys", () => {
-    expect(gitComparisonKeyboardAction("c", false)).toBe("exit")
+    // The workspace owns the two-way toggle; Compare owns only its Escape return.
+    expect(gitComparisonKeyboardAction("c", false)).toBeNull()
+    expect(gitComparisonKeyboardAction("escape", false)).toBe("exit")
     expect(gitComparisonKeyboardAction("b", false)).toBe("pick-base")
     expect(gitComparisonKeyboardAction("t", false)).toBe("pick-compared")
     expect(gitComparisonKeyboardAction("v", false)).toBeNull()
@@ -336,9 +327,8 @@ describe("local Diffs target", () => {
     expect(gitComparePickerKeyboardAction("j", true)).toBeNull()
   })
 
-  test("persists a local project separately and switches only between its local branches", async () => {
+  test("switches only between branches of the selected local repository", async () => {
     const repository = join(temporaryDirectory, "diffs-repository")
-    const configPath = join(temporaryDirectory, "git-diffs.json")
     mkdirSync(repository)
     execFileSync("git", ["init", "--quiet", "--initial-branch=main", repository])
     writeFileSync(join(repository, "README.md"), "fixture\n")
@@ -362,14 +352,6 @@ describe("local Diffs target", () => {
     expect(initial.branches).toEqual(["development", "main"])
     const switched = await switchLocalGitBranch(repository, "development")
     expect(switched.branch).toBe("development")
-
-    updateGitDiffsTarget({ scope: "/launch/project", repositoryRoot: repository, path: configPath })
-    const loaded = loadGitDiffsConfig(configPath)
-    expect(loaded.error).toBeNull()
-    expect(gitDiffsTargetForScope(loaded.config, "/launch/project", "/fallback")).toBe(
-      realpathSync(repository),
-    )
-    expect(statSync(configPath).mode & 0o777).toBe(0o600)
   })
 
   test("discovers local Git projects without accepting arbitrary folders", async () => {
@@ -389,18 +371,6 @@ describe("local Diffs target", () => {
       if (previousRoots === undefined) delete process.env.TUIMINAL_PROJECT_ROOTS
       else process.env.TUIMINAL_PROJECT_ROOTS = previousRoots
     }
-  })
-
-  test("normalizes malformed local target configuration", () => {
-    expect(
-      parseGitDiffsConfig({
-        version: 99,
-        profiles: { "/launch": { repositoryRoot: "/project" }, invalid: {} },
-      }),
-    ).toEqual({
-      version: 1,
-      profiles: { "/launch": { repositoryRoot: "/project" } },
-    })
   })
 
   test("compares local and known remote branch refs without checkout", async () => {

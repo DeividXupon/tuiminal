@@ -1,20 +1,30 @@
 import { useRenderer } from "@opentui/react"
-import { useConfiguredKeyboard as useKeyboard } from "@xupon/tuiminal-core/keyboard/react"
+import type { Renderable } from "@opentui/core"
+import { useKeyboard } from "@opentui/react"
+import { useShortcutKeyHandler } from "@xupon/tuiminal-core/keyboard/react"
 import { useEffect, useRef, useState } from "react"
 import { FocusSelectionOverlay } from "@xupon/tuiminal-core/ui/FocusSelectionOverlay"
 import { focusDirectionForKey, nextFocusTarget } from "@xupon/tuiminal-core/ui/focus-navigation"
 
 const FOCUS_ID = "runner-box-selection"
 type Target = { id: string; onFocus: () => void }
+function isVisible(node: Renderable | undefined) {
+  if (!node || node.width <= 0 || node.height <= 0) return false
+  for (let current: Renderable | null = node; current; current = current.parent)
+    if (!current.visible) return false
+  return true
+}
 
 export function useRunnerBoxSelection({
   active,
   targets,
   current,
+  shortcutContext,
 }: {
   active: boolean
   targets: Target[]
   current: string
+  shortcutContext?: string
 }) {
   const renderer = useRenderer()
   const [selected, setSelected] = useState<string | null>(null)
@@ -22,7 +32,7 @@ export function useRunnerBoxSelection({
   const rects = () =>
     targets.flatMap(({ id }) => {
       const node = renderer.root.findDescendantById(id)
-      return node?.visible && node.width > 0 && node.height > 0
+      return node && isVisible(node)
         ? [
             {
               key: id,
@@ -63,7 +73,9 @@ export function useRunnerBoxSelection({
     }
   })
 
-  useKeyboard((key) => {
+  const mapShortcutKey = useShortcutKeyHandler(shortcutContext)
+  useKeyboard((physicalKey) => {
+    const key = mapShortcutKey(physicalKey)
     if (!active || !selected || key.defaultPrevented) return
     key.preventDefault()
     key.stopPropagation()

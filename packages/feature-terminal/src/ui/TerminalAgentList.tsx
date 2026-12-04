@@ -4,7 +4,10 @@ import { displayWidth, translateUi, truncateDisplay } from "@xupon/tuiminal-core
 import { COLORS } from "@xupon/tuiminal-core/settings/theme"
 import { BRAND_COLOR } from "@xupon/tuiminal-core/ui/brand"
 import { useEffect, useRef } from "react"
+import { useAgentColors } from "../hooks/use-agent-colors"
+import { useAgentQuestionBackground } from "../hooks/use-agent-question-background"
 import { isAgentProviderId } from "../model/agent-provider"
+import { agentHasPendingInput } from "../model/agent-state"
 import {
   agentSessionHasCapability,
   isLocalhostAgentSession,
@@ -13,6 +16,7 @@ import {
   type TerminalSession,
 } from "../model/sessions"
 import { agentPresentation, codexActivityIndicators } from "../rendering/agent-presentation"
+import { agentStatusBackground } from "../rendering/agent-colors"
 import { agentTaskTitleWidth } from "../rendering/agent-title-marquee"
 import { AgentProviderWordmark } from "./AgentProviderWordmark"
 import { TerminalAgentTaskTitle } from "./TerminalAgentTaskTitle"
@@ -61,15 +65,16 @@ function agentRowLayout(
   }
 }
 
-function activityIndicatorColor(active: boolean, bright: boolean) {
+function activityIndicatorColor(active: boolean, bright: boolean, color: string) {
   if (!active) return COLORS.border
-  return bright ? COLORS.terminal : COLORS.muted
+  return bright ? color : COLORS.muted
 }
 
 function TerminalAgentRow({
   compact,
   frame,
   titleFrame,
+  questionFrame,
   session,
   selected,
   cursor,
@@ -80,6 +85,7 @@ function TerminalAgentRow({
   compact: boolean
   frame: number
   titleFrame: number
+  questionFrame: number
   session: TerminalSession
   selected: boolean
   cursor: boolean
@@ -87,9 +93,13 @@ function TerminalAgentRow({
   width: number
   onActivate: (id: string) => void
 }) {
+  const backgroundColor = useAgentQuestionBackground(session, questionFrame, selected || cursor)
   const agent = session.agent
   if (!agent) return null
-  const status = agentPresentation(agent.state, frame, agent.activity)
+  const visibleState = agentHasPendingInput(agent) ? "blocked" : agent.state
+  const status = agentPresentation(visibleState, frame, agent.activity, session.agentColor)
+  const statusBackground =
+    visibleState === "unknown" ? "transparent" : agentStatusBackground(status.color)
   const cursorRail = cursor ? "▌" : " "
   const shortcutWidth = shortcut ? displayWidth(shortcut) : 0
   const layout = agentRowLayout(
@@ -114,7 +124,7 @@ function TerminalAgentRow({
           width: "100%",
           height: layout.rowHeight,
           flexDirection: "row",
-          backgroundColor: selected || cursor ? COLORS.panelRaised : "transparent",
+          backgroundColor,
           paddingRight: 1,
         }}
       >
@@ -136,7 +146,10 @@ function TerminalAgentRow({
         )}
         <box style={{ height: layout.rowHeight, flexGrow: 1, minWidth: 0 }}>
           <box style={{ height: 1, flexDirection: "row", width: "100%" }}>
-            <text content={`${status.marker} `} style={{ fg: status.color, flexShrink: 0 }} />
+            <text
+              content={`${status.marker} `}
+              style={{ fg: status.color, bg: statusBackground, flexShrink: 0 }}
+            />
             {compact && agent.taskTitle ? (
               <TerminalAgentTaskTitle
                 id={`terminal-agent-primary-${session.id}`}
@@ -148,17 +161,21 @@ function TerminalAgentRow({
             ) : (
               <text
                 id={`terminal-agent-primary-${session.id}`}
-                content={truncateDisplay(
-                  layout.primary,
-                  Math.max(2, width - layout.trailingWidth - 6 - shortcutWidth),
-                )}
                 style={{ fg: layout.primaryColor, flexGrow: 1 }}
-              />
+              >
+                <span bg={compact ? "transparent" : statusBackground}>
+                  {truncateDisplay(
+                    layout.primary,
+                    Math.max(2, width - layout.trailingWidth - 6 - shortcutWidth),
+                  )}
+                </span>
+              </text>
             )}
             <text
               id={`terminal-agent-${layout.trailingId}-${session.id}`}
               style={{
                 fg: layout.trailingColor,
+                bg: compact ? statusBackground : "transparent",
                 width: layout.trailingWidth,
                 flexShrink: 0,
               }}
@@ -200,7 +217,7 @@ function TerminalAgentRow({
                   key={indicator.key}
                   content={indicator.marker}
                   style={{
-                    fg: activityIndicatorColor(indicator.active, indicator.bright),
+                    fg: activityIndicatorColor(indicator.active, indicator.bright, status.color),
                     flexShrink: 0,
                   }}
                 />
@@ -217,6 +234,7 @@ export function TerminalAgentList({
   compact = false,
   frame,
   titleFrame = 0,
+  questionFrame = titleFrame,
   sessions,
   activeSessionId,
   cursorSessionId,
@@ -228,6 +246,7 @@ export function TerminalAgentList({
   compact?: boolean
   frame: number
   titleFrame?: number
+  questionFrame?: number
   sessions: TerminalSession[]
   activeSessionId: string | null
   cursorSessionId?: string | null
@@ -236,7 +255,7 @@ export function TerminalAgentList({
   shortcuts?: ReadonlyMap<string, string>
   onActivate: (id: string) => void
 }) {
-  const agents = orderedRunningAgents(sessions)
+  const agents = orderedRunningAgents(useAgentColors(sessions))
   const terminalAgents = agents.filter(
     (session) => !isLocalhostAgentSession(session) && !isRemoteAgentSession(session),
   )
@@ -327,6 +346,7 @@ export function TerminalAgentList({
                 compact={compact}
                 frame={frame}
                 titleFrame={titleFrame}
+                questionFrame={questionFrame}
                 session={session}
                 selected={session.id === activeSessionId}
                 cursor={session.id === cursorSessionId}

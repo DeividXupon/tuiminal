@@ -52,9 +52,11 @@ A removed environment falls back to no environment in the selected workspace.
 Only remote selection IDs are saved in `last-workspace.json` under the global
 HTTP home; opening Local does not erase the last Postman selection. No account
 or API read occurs until Postman is selected. Missing credentials, empty workspace
-lists, and API failures keep the cards visible with an error and allow retry or
-Local selection. Pending reads cannot replace a later Local choice or a closed
-client. Edited/running requests still block source changes.
+lists, and API failures keep the cards visible and report errors through the
+notification center without taking focus. Missing credentials explain that the
+user must run `tuiminal postman login` in a terminal and enter their API key.
+Retry and Local selection remain available. Pending reads cannot replace a later
+Local choice or a closed client. Edited/running requests still block source changes.
 
 `[Ctrl+G]` returns to the source cards. Postman reads the
 selected workspace and its collections from the API on every workspace opening.

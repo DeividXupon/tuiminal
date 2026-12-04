@@ -311,6 +311,7 @@ export async function terminalAgentBenchmarks(root: string): Promise<BenchmarkCa
           activity: null,
           waitingOnApproval: false,
           toolActivities: new Map(),
+          pendingInputs: new Set<string>(),
           settled: true,
         }
         for (let index = 0; index < 10_000; index += 1) {

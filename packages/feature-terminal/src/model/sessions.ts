@@ -81,6 +81,8 @@ export type TerminalSession = TermAgentsCommand & {
   /** Manual names survive process changes and explicit restarts. */
   titleMode?: "automatic" | "manual"
   startError?: string
+  /** Automatic recovery keeps this pane mounted while the same conversation reopens. */
+  reconnecting?: boolean
   status: "starting" | "running" | "exited" | "failed"
   /** A foreground tool is running instead of the interactive shell waiting for input. */
   busy?: boolean
@@ -88,6 +90,8 @@ export type TerminalSession = TermAgentsCommand & {
   exitCode: number | null
   startedAt: number
   agent: AgentStatus | null
+  /** Stable color for agent status and metadata gaps, reserved until the session closes. */
+  agentColor?: string
   /** Provider and transport currently responsible for the session's agent state. */
   agentIntegration?: AgentSessionIntegration
   /** Structured update failure used by the compatibility flow. */

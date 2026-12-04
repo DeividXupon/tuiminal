@@ -1,19 +1,17 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   DEFAULT_PULL_REQUEST_CONFIG,
   DEFAULT_PULL_REQUEST_SECTIONS,
   parsePullRequestConfig,
-  pullRequestProfileForRoot,
+  resolvePullRequestProfile,
 } from "../packages/feature-git/src/model/pr/config"
 import {
-  addPullRequestProfileRepository,
   loadPullRequestConfig,
-  resolvePullRequestProfileRoot,
   savePullRequestConfig,
-  updatePullRequestProfile,
+  updatePullRequestConfig,
 } from "../packages/feature-git/src/storage/pr/config"
 
 const temporaryDirectory = mkdtempSync(join(tmpdir(), "tuiminal-git-pr-config-"))
@@ -22,10 +20,10 @@ const configPath = join(temporaryDirectory, "nested", "git-pr.yaml")
 afterAll(() => rmSync(temporaryDirectory, { recursive: true, force: true }))
 
 describe("Pull request configuration", () => {
-  test("starts new profiles with personal and all/open/closed selectors", () => {
-    expect(pullRequestProfileForRoot(DEFAULT_PULL_REQUEST_CONFIG, "/project/new").sections).toEqual(
-      [...DEFAULT_PULL_REQUEST_SECTIONS],
-    )
+  test("starts with personal and all/open/closed selectors", () => {
+    expect(resolvePullRequestProfile(DEFAULT_PULL_REQUEST_CONFIG).sections).toEqual([
+      ...DEFAULT_PULL_REQUEST_SECTIONS,
+    ])
     expect(DEFAULT_PULL_REQUEST_SECTIONS).toEqual([
       { id: "mine", title: "My PRs", query: "is:open author:@me" },
       { id: "review", title: "Review requested", query: "is:open review-requested:@me" },
@@ -48,9 +46,7 @@ describe("Pull request configuration", () => {
         },
       },
     })
-    expect(previous.profiles["/project/previous"]?.sections).toEqual([
-      ...DEFAULT_PULL_REQUEST_SECTIONS,
-    ])
+    expect(previous.sections).toEqual([...DEFAULT_PULL_REQUEST_SECTIONS])
 
     const legacy = parsePullRequestConfig({
       version: 1,
@@ -70,7 +66,7 @@ describe("Pull request configuration", () => {
         },
       },
     })
-    expect(legacy.profiles["/project/legacy"]?.sections).toEqual([...DEFAULT_PULL_REQUEST_SECTIONS])
+    expect(legacy.sections).toEqual([...DEFAULT_PULL_REQUEST_SECTIONS])
 
     const customized = parsePullRequestConfig({
       version: 1,
@@ -90,7 +86,7 @@ describe("Pull request configuration", () => {
         },
       },
     })
-    expect(customized.profiles["/project/custom"]?.sections).toEqual([
+    expect(customized.sections).toEqual([
       { id: "mine", title: "Created by me", query: "is:open author:@me" },
       {
         id: "review",
@@ -113,7 +109,6 @@ describe("Pull request configuration", () => {
         host: "github.enterprise.test",
         pageSize: 1000,
         refreshSeconds: 1,
-        preview: { position: "bottom", widthRatio: 0.9, heightRatio: 0.1 },
       },
       profiles: {
         "/project/a": {
@@ -136,25 +131,21 @@ describe("Pull request configuration", () => {
       host: "github.enterprise.test",
       pageSize: 100,
       refreshSeconds: 30,
-      preview: { position: "bottom", widthRatio: 0.7, heightRatio: 0.3 },
     })
-    expect(config.profiles["/project/a"]?.repositories).toEqual(["team/api"])
-    expect(config.profiles["/project/a"]?.sections).toHaveLength(1)
-    expect(config.profiles["/project/a"]?.sections[0]).toMatchObject({
+    expect(config.scope?.repositories).toEqual(["team/api"])
+    expect(config.sections).toHaveLength(1)
+    expect(config.sections[0]).toMatchObject({
       columns: ["title", "ci"],
       sort: "number-asc",
       limit: 100,
     })
-    expect(pullRequestProfileForRoot(config, "/project/b").repositories).toEqual([])
+    expect(resolvePullRequestProfile(config).repositories).toEqual(["team/api"])
   })
 
-  test("writes atomically with private permissions and reads the same profile", () => {
+  test("writes atomically with private permissions and reads the same global settings", () => {
     const config = structuredClone(DEFAULT_PULL_REQUEST_CONFIG)
-    config.profiles["/project/a"] = {
-      host: "github.com",
-      repositories: ["team/api"],
-      sections: [{ id: "review", title: "Review", query: "is:open review-requested:@me" }],
-    }
+    config.scope = { host: "github.com", repositories: ["team/api"] }
+    config.sections = [{ id: "review", title: "Review", query: "is:open review-requested:@me" }]
     savePullRequestConfig(config, configPath)
     expect(statSync(configPath).mode & 0o777).toBe(0o600)
     expect(loadPullRequestConfig(configPath)).toEqual({ config, error: null })
@@ -170,61 +161,19 @@ describe("Pull request configuration", () => {
     expect(readFileSync(invalidPath, "utf8")).toBe(source)
   })
 
-  test("canonicalizes an existing profile root", () => {
-    expect(resolvePullRequestProfileRoot(temporaryDirectory)).toBe(realpathSync(temporaryDirectory))
-  })
-
-  test("adds repositories only to the canonical project profile", () => {
-    const isolatedPath = join(temporaryDirectory, "profile", "git-pr.yaml")
-    addPullRequestProfileRepository({
-      root: temporaryDirectory,
-      host: "github.enterprise.test",
-      repository: "team/api",
-      path: isolatedPath,
-    })
-    addPullRequestProfileRepository({
-      root: temporaryDirectory,
-      host: "github.enterprise.test",
-      repository: "team/api",
-      path: isolatedPath,
-    })
-    addPullRequestProfileRepository({
-      root: temporaryDirectory,
-      host: "github.enterprise.test",
-      repository: "team/web",
-      path: isolatedPath,
-    })
-
-    const profile =
-      loadPullRequestConfig(isolatedPath).config.profiles[realpathSync(temporaryDirectory)]
-    expect(profile).toMatchObject({
-      host: "github.enterprise.test",
-      repositories: ["team/api", "team/web"],
-    })
-    expect(() =>
-      addPullRequestProfileRepository({
-        root: temporaryDirectory,
-        host: "github.com",
-        repository: "https://github.com/team/api",
-        path: isolatedPath,
-      }),
-    ).toThrow("owner/repo")
-  })
-
-  test("preserves legacy preview placement fields independently for each project profile", () => {
-    const isolatedPath = join(temporaryDirectory, "layouts", "git-pr.yaml")
-    updatePullRequestProfile({
-      root: "/project/a",
-      path: isolatedPath,
-      update: (profile) => ({ ...profile, previewPosition: "right" }),
-    })
-    updatePullRequestProfile({
-      root: "/project/b",
-      path: isolatedPath,
-      update: (profile) => ({ ...profile, previewPosition: "bottom" }),
-    })
-    const profiles = loadPullRequestConfig(isolatedPath).config.profiles
-    expect(profiles["/project/a"]?.previewPosition).toBe("right")
-    expect(profiles["/project/b"]?.previewPosition).toBe("bottom")
+  test("saves sections without pinning the launch repository", () => {
+    const isolatedPath = join(temporaryDirectory, "sections.yaml")
+    const sections = [{ id: "bugs", title: "Bugs", query: "label:bug" }]
+    updatePullRequestConfig((config) => {
+      config.sections = sections
+    }, isolatedPath)
+    const { config } = loadPullRequestConfig(isolatedPath)
+    expect(config.scope).toBeNull()
+    expect(
+      resolvePullRequestProfile(config, { host: "github.com", repository: "team/api" }),
+    ).toMatchObject({ sections, repositories: ["team/api"] })
+    expect(
+      resolvePullRequestProfile(config, { host: "github.com", repository: "team/web" }),
+    ).toMatchObject({ sections, repositories: ["team/web"] })
   })
 })

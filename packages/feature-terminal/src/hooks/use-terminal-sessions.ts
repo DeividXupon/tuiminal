@@ -18,7 +18,9 @@ import type { AgentMonitor } from "../services/agent-monitor"
 import type { TermAgentsProcessHandle } from "../services/terminal"
 import { TerminalLaunches } from "../services/terminal-launches"
 import { destroyOwnedTmuxTarget } from "../services/tmux-terminal"
+import type { TerminalCloseReason } from "./terminal-launch-context"
 import { useTerminalSessionLaunch } from "./use-terminal-session-launch"
+import { colorAgentSessions } from "../rendering/agent-colors"
 
 function mirroredSession(command: TermAgentsCommand, sessions: readonly TerminalSession[]) {
   if (!command.tmux) return undefined
@@ -107,7 +109,10 @@ export function useTerminalSessions(
   const activeSessionRef = useRef<string | null>(null)
   const sessionsRef = useRef<TerminalSession[]>([])
   const dismissedTmuxPanes = useRef(new Set<string>())
-  const closeFinishedShellRef = useRef<(id: string) => void>(() => undefined)
+  const closeFinishedSessionRef = useRef<(id: string, reason?: TerminalCloseReason) => void>(
+    () => undefined,
+  )
+  const reconnectAgentRef = useRef<(id: string) => void>(() => undefined)
   const [sessions, setSessions] = useState<TerminalSession[]>([])
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null)
   const [agentMessages, setAgentMessages] = useState<
@@ -127,8 +132,9 @@ export function useTerminalSessions(
     if (keys.every((key) => Object.is(session[key], update[key]))) return
     const next = current.slice()
     next[index] = { ...session, ...update }
-    sessionsRef.current = next
-    setSessions(next)
+    const colored = colorAgentSessions(next)
+    sessionsRef.current = colored
+    setSessions(colored)
   }, [])
   const updateAgentMessages = useCallback(
     (id: string, messages: readonly AgentMessageHistoryEntry[], replace: boolean) => {
@@ -210,13 +216,18 @@ export function useTerminalSessions(
     launches,
     outputs: agentOutputs,
     activeSession: activeSessionRef,
+    agentColor: (id) => sessionsRef.current.find((session) => session.id === id)?.agentColor,
     updateSession,
     updateAgentMessages,
     clearAgentMessages,
-    closeFinishedShell: (id) => closeFinishedShellRef.current(id),
+    closeFinishedSession: (id, reason) => closeFinishedSessionRef.current(id, reason),
+    restartAgent: (id) => reconnectAgentRef.current(id),
     focusTerminal,
     setNotice,
   })
+  reconnectAgentRef.current = (id) => {
+    void startSession(id, "reconnect")
+  }
 
   const terminalReady = useCallback(
     (id: string, terminal: EmbeddedTerminalRenderable) => {
@@ -266,7 +277,7 @@ export function useTerminalSessions(
       const session = createTerminalSession(command, placement, sessionSequence, kindSequences)
       sessionCommands.current.set(session.id, command)
       if (command.tmux) dismissedTmuxPanes.current.delete(tmuxPaneKey(command.tmux))
-      const nextSessions = [...currentSessions, session]
+      const nextSessions = colorAgentSessions([...currentSessions, session])
       sessionsRef.current = nextSessions
       setSessions(nextSessions)
       if (!command.autoMirror || !activeSessionRef.current) {
@@ -283,12 +294,13 @@ export function useTerminalSessions(
   )
 
   const closeSession = useCallback(
-    (id: string) => {
+    (id: string, reason?: TerminalCloseReason) => {
       const currentSessions = sessionsRef.current
       const index = currentSessions.findIndex((session) => session.id === id)
       const removed = currentSessions[index]
       if (!removed) return
-      if (removed.tmux) dismissedTmuxPanes.current.add(tmuxPaneKey(removed.tmux))
+      const sourceClosed = reason === "tmux-pane-closed"
+      if (removed.tmux && !sourceClosed) dismissedTmuxPanes.current.add(tmuxPaneKey(removed.tmux))
 
       launches.current.cancel(id)
       const handle = processHandles.current.get(id)
@@ -302,7 +314,7 @@ export function useTerminalSessions(
           })
       } else {
         processHandles.current.delete(id)
-        if (removed.tmux?.ownedByTuiminal) {
+        if (removed.tmux?.ownedByTuiminal && !sourceClosed) {
           void destroyOwnedTmuxTarget(removed.tmux).catch((error) => {
             setNotice(error instanceof Error ? error.message : "O terminal não encerrou.")
           })
@@ -324,12 +336,13 @@ export function useTerminalSessions(
       setSessions(remaining)
       activeSessionRef.current = next?.id ?? null
       setActiveSessionId(next?.id ?? null)
+      if (reason && currentActive) return
       setNotice(next ? `Terminal fechado · foco em ${next.title}.` : "Nenhum terminal ativo.")
       if (next) focusTerminal(next.id)
     },
     [clearAgentMessages, focusTerminal],
   )
-  closeFinishedShellRef.current = closeSession
+  closeFinishedSessionRef.current = closeSession
 
   const restartSession = useCallback(
     (id: string) => {

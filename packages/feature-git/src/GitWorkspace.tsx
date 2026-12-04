@@ -71,6 +71,7 @@ import {
 import { createFileTreeOptions, displayPath, fileOptionValue } from "./rendering/file-tree"
 import { GIT_LAUNCH_DIRECTORY, loadCommitDiff } from "./services/git"
 import { GitBaseActionControls } from "./ui/base/GitBaseActionControls"
+import { GitBaseShortcutSurface } from "./ui/base/GitBaseShortcutSurface"
 import { GitCommandConsole, gitCommandConsoleHeight } from "./ui/base/GitCommandConsole"
 import { GitCommitLogRow } from "./ui/base/GitCommitLogRow"
 import { GitDiffDocumentList } from "./ui/base/GitDiffDocumentList"
@@ -98,8 +99,7 @@ function GitBaseWorkspaceShortcuts({
   targetDirectory?: string
   onOpenLocalConfiguration?: (() => void) | undefined
   onNavigate?: ((target: GitBaseNavigationTarget) => void) | undefined
-  /** Reloads the Diffs target after the `[?]` palette selects a project. */
-  onProjectChanged?: (() => void) | undefined
+  onProjectChanged?: ((root: string) => void) | undefined
 }) {
   const terminal = useTerminalDimensions()
   const renderer = useRenderer()
@@ -162,7 +162,11 @@ function GitBaseWorkspaceShortcuts({
     onError: setError,
   })
   useNotificationFromValue(error, { source: "Git", kind: "error" })
-  useLocalConfigurationShortcut(active, onOpenLocalConfiguration)
+  useLocalConfigurationShortcut(
+    active,
+    onOpenLocalConfiguration,
+    view === "diff" ? "diffs" : "history",
+  )
   useEffect(() => {
     void targetDirectory
     setLoadedDiffPath(null)
@@ -557,15 +561,7 @@ function GitBaseWorkspaceShortcuts({
   })
   useWorkspaceRepaint(JSON.stringify([view, diffLayout, terminalExpanded, partialStage.active]))
   return (
-    <box
-      id="git-diffs-workspace"
-      style={{
-        position: "relative",
-        flexGrow: 1,
-        backgroundColor: LAYOUT.workspaceBackground,
-        paddingX: LAYOUT.outerPadding,
-      }}
-    >
+    <GitBaseShortcutSurface active={active} view={view} partialStage={partialStage.active}>
       <GitDiffsHeader
         key={LAYOUT.compact ? "git-header-compact" : "git-header-framed"}
         snapshot={snapshot}
@@ -588,12 +584,19 @@ function GitBaseWorkspaceShortcuts({
             justifyContent: "center",
           }}
         >
-          <text content="Nenhum repositório Git encontrado" style={{ fg: COLORS.text }} />
           <text
-            content="Inicie o Tuiminal dentro de um projeto versionado."
-            style={{ fg: COLORS.muted }}
+            content={translateUi("Nenhum repositório Git encontrado")}
+            style={{ fg: COLORS.text }}
           />
           <text content={snapshot.launchDirectory} style={{ fg: COLORS.git }} />
+          {onOpenLocalConfiguration ? (
+            <InlineButton
+              id="git-empty-choose-project"
+              label={translateUi("Escolher projeto")}
+              accent={COLORS.git}
+              onPress={onOpenLocalConfiguration}
+            />
+          ) : null}
         </box>
       ) : (
         <box
@@ -1102,7 +1105,7 @@ function GitBaseWorkspaceShortcuts({
         accent={COLORS.git}
         background={COLORS.canvas}
       />
-    </box>
+    </GitBaseShortcutSurface>
   )
 }
 

@@ -113,7 +113,7 @@ test("installed Runner opens its configuration and command editor with native in
   runner = (await loadPayload("runner")) as FeatureModules["runner"]
   const { Runner } = runner
   tui = await testRender(<Runner active />, { width: 120, height: 38 })
-  await settle(() => Boolean(tui!.renderer.root.findDescendantById("runner-configuration")))
+  await settle(() => tui!.renderer.currentFocusedRenderable?.id === "runner-command-list")
   await key("y", true)
   await settle(() => tui!.renderer.currentFocusedRenderable?.id === "runner-config-yaml")
   expect(tui.captureCharFrame()).toContain("EDITOR YAML DO RUNNER")

@@ -1,4 +1,5 @@
-import { withShortcutContext } from "@xupon/tuiminal-core/keyboard/react"
+import { inboxShortcutContext } from "./model/remote-shortcut-context"
+import { ShortcutScope, withShortcutContext } from "@xupon/tuiminal-core/keyboard/react"
 import { useWorkspaceRepaint } from "@xupon/tuiminal-core/ui/workspace-repaint"
 import { useTerminalDimensions } from "@opentui/react"
 import { useNotificationFromValue } from "@xupon/tuiminal-core/notifications/index"
@@ -129,6 +130,7 @@ function InboxWorkspaceShortcuts({
   }
   const palette = useGitRemoteActionPalette<InboxPaletteId>({
     active: active && !actions.pendingAction && !conversation.modalOpen,
+    shortcutContext: inboxShortcutContext(focus, conversation.tab, conversation.available),
     title: "AÇÕES DO GIT · INBOX",
     buildActions: () =>
       inboxPaletteActions({
@@ -166,6 +168,7 @@ function InboxWorkspaceShortcuts({
   })
   useInboxWorkspaceKeyboard({
     active,
+    shortcutContext: inboxShortcutContext(focus, conversation.tab, conversation.available),
     focus,
     blocked:
       palette.open ||
@@ -190,7 +193,12 @@ function InboxWorkspaceShortcuts({
 
   const listWidth = wide ? Math.max(42, Math.floor(terminal.width * 0.52)) : terminal.width
   return (
-    <>
+    <ShortcutScope
+      tool="git"
+      context={inboxShortcutContext(focus, conversation.tab, conversation.available)}
+      active={active}
+      rootId="git-inbox-dashboard"
+    >
       <InboxDashboardView
         active={active}
         state={state}
@@ -242,7 +250,7 @@ function InboxWorkspaceShortcuts({
           onConfirm={() => void actions.confirm()}
         />
       ) : null}
-    </>
+    </ShortcutScope>
   )
 }
 import type { ScrollBoxRenderable } from "@opentui/core"

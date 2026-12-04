@@ -94,7 +94,7 @@ test("single and multi Runner logs preserve original output in another UI langua
     expect(tui?.captureCharFrame()).toContain("Nenhum processo ativo.")
     act(() => tui?.mockInput.pressKey("m", { ctrl: true }))
     await tui?.renderOnce()
-    expect(tui?.captureCharFrame()).toContain("MULTI")
+    expect(tui?.captureCharFrame()).toContain("[Shift+M] Single")
     expect(tui?.captureCharFrame()).toContain("Nenhum processo ativo.")
   } finally {
     updateUiSettings(settings)

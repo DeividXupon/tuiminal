@@ -155,7 +155,7 @@ export async function refreshRemoteClaudeResumeThreads(
 
 type BackgroundObserverEvents = Pick<
   ClaudeHookEvents,
-  "onState" | "onTitle" | "onHydrated" | "onTaskFailed"
+  "onState" | "onTitle" | "onHydrated" | "onTaskFailed" | "onConnectionState"
 >
 
 type BackgroundObserverOptions = {
@@ -184,6 +184,11 @@ type SharedBackgroundObserver = {
 }
 
 const sharedBackgroundObservers = new Map<string, SharedBackgroundObserver>()
+
+function publishBackgroundConnection(observer: SharedBackgroundObserver, connected: boolean) {
+  if (observer.controller.signal.aborted) return
+  for (const subscriber of observer.subscribers) subscriber.events.onConnectionState?.(connected)
+}
 
 function backgroundObserverKey(remote: RemoteCodexTarget) {
   return `${remote.profile.id}\0${remote.workingDirectory}`
@@ -277,10 +282,12 @@ function createSharedBackgroundObserver(
       )
       for (const subscriber of observer.subscribers) {
         const session = sessions.find((candidate) => candidate.sessionId === subscriber.sessionId)
+        subscriber.events.onConnectionState?.(true)
         if (session) publishBackgroundSession(observer.remote, subscriber, session)
       }
     } catch {
-      // A transient SSH or supervisor failure is retried without replacing known state.
+      // Keep known turn state while the pane's watchdog times the transport outage.
+      publishBackgroundConnection(observer, false)
     } finally {
       if (!observer.controller.signal.aborted)
         observer.timer = setTimeout(schedule, observer.refreshRequested ? 0 : intervalMs)

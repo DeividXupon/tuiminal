@@ -35,5 +35,8 @@ export async function discoverTmuxPanes(signal: AbortSignal) {
         panes.set(key, { ...pane, ownedByTuiminal })
     }
   }
-  return { available: true, panes: [...panes.values()] }
+  return {
+    available: true,
+    panes: [...panes.values()].filter((pane) => !pane.dead || pane.ownedByTuiminal),
+  }
 }

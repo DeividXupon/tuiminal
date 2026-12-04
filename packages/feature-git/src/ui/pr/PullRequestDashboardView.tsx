@@ -1,7 +1,8 @@
 import { COLORS, focusedPanelBorder, LAYOUT } from "@xupon/tuiminal-core/settings/theme"
 import { PlasmaLoadingOverlay } from "@xupon/tuiminal-core/ui/PlasmaLoadingOverlay"
 import type { ReactNode } from "react"
-import type { PullRequestFocus, PullRequestLayoutMode } from "../../model/pr/navigation"
+import type { PullRequestFocus } from "../../model/pr/navigation"
+import type { RemoteDashboardPanes } from "../shared/remote-preview-layout"
 import type { PullRequestComment, PullRequestPreviewTab } from "../../model/pr/types"
 import type { PullRequestWorkflowRun } from "../../model/pr/workflows"
 import { DashboardStatePanel } from "./DashboardStatePanel"
@@ -15,12 +16,10 @@ import type { PullRequestDetailsState } from "./usePullRequestDetails"
 type DashboardPanelsProps = {
   paginationActive: boolean
   presentation: PullRequestDashboardPresentation
-  layout: PullRequestLayoutMode
+  panes: RemoteDashboardPanes
   focus: PullRequestFocus
   selectedIndex: number
   previewTab: PullRequestPreviewTab
-  listWidth: number
-  previewWidth: number
   onSelectRow: (index: number) => void
   onPreviewTab: (tab: PullRequestPreviewTab) => void
   details: PullRequestDetailsState
@@ -51,12 +50,10 @@ type DashboardPanelsProps = {
 function DashboardPanels({
   paginationActive,
   presentation,
-  layout,
+  panes,
   focus,
   selectedIndex,
   previewTab,
-  listWidth,
-  previewWidth,
   details,
   previewScrollOffset,
   descriptionExpanded,
@@ -82,84 +79,85 @@ function DashboardPanels({
   onReplyComment,
   boxOverlay,
 }: DashboardPanelsProps) {
-  const showList = layout !== "single" || focus === "list"
-  const showPreview = layout !== "single" || focus === "preview"
   const selected = presentation.items[selectedIndex] ?? null
   return (
     <box
       style={{
         position: "relative",
         flexGrow: 1,
-        flexDirection: layout === "stacked" ? "column" : "row",
+        minHeight: 0,
+        flexDirection: panes.direction,
         gap: LAYOUT.gap,
       }}
     >
-      {showList ? (
-        <box
-          id="git-pr-list-panel"
-          style={{
-            ...focusedPanelBorder(focus === "list", COLORS.git),
-            backgroundColor: COLORS.panel,
-            flexGrow: layout === "stacked" ? 2 : 0,
-            width: layout === "side-by-side" ? listWidth : "100%",
-            paddingLeft: 1,
-            paddingRight: 1,
-          }}
-        >
-          <PullRequestList
-            items={presentation.items}
-            selectedIndex={selectedIndex}
-            focused={focus === "list"}
-            width={listWidth}
-            onSelect={onSelectRow}
-            loadingMore={loadingMore}
-            {...(presentation.section.columns ? { columns: presentation.section.columns } : {})}
-          />
-          {boxOverlay?.("list")}
-        </box>
-      ) : null}
-      {showPreview ? (
-        <box
-          id="git-pr-preview-panel"
-          style={{
-            ...focusedPanelBorder(focus === "preview", COLORS.git),
-            backgroundColor: COLORS.panel,
-            flexGrow: 1,
-            width: layout === "side-by-side" ? previewWidth : "100%",
-            paddingLeft: 1,
-            paddingRight: 1,
-          }}
-        >
-          <PreviewPane
-            item={selected}
-            details={details}
-            activeTab={previewTab}
-            focused={paginationActive && focus === "preview"}
-            width={previewWidth}
-            scrollOffset={previewScrollOffset}
-            descriptionExpanded={descriptionExpanded}
-            selectedItemIndex={previewItemIndex}
-            onTabChange={onPreviewTab}
-            onToggleDescription={onToggleDescription}
-            onCopySha={onCopySha}
-            onSelectItem={onSelectPreviewItem}
-            onOpenBrowser={onOpenBrowser}
-            onCopyUrl={onCopyUrl}
-            onCopyNumber={onCopyNumber}
-            onOpenDiff={onOpenDiff}
-            watching={watching}
-            onToggleWatch={onToggleWatch}
-            loadingMore={loadingMoreDetails}
-            onLoadMore={onLoadMoreDetails}
-            workflows={workflows}
-            workflowError={workflowError}
-            onOpenWorkflow={onOpenWorkflow}
-            onReactComment={onReactComment}
-            onReplyComment={onReplyComment}
-          />
-          {boxOverlay?.("preview")}
-        </box>
-      ) : null}
+      <box
+        id="git-pr-list-panel"
+        visible={panes.listVisible}
+        style={{
+          ...focusedPanelBorder(focus === "list", COLORS.git),
+          backgroundColor: COLORS.panel,
+          flexGrow: panes.listGrow,
+          flexBasis: panes.basis,
+          minHeight: 0,
+          width: panes.listWidth,
+          paddingLeft: 1,
+          paddingRight: 1,
+        }}
+      >
+        <PullRequestList
+          items={presentation.items}
+          selectedIndex={selectedIndex}
+          focused={focus === "list"}
+          width={panes.listWidth}
+          onSelect={onSelectRow}
+          loadingMore={loadingMore}
+          {...(presentation.section.columns ? { columns: presentation.section.columns } : {})}
+        />
+        {boxOverlay?.("list")}
+      </box>
+      <box
+        id="git-pr-preview-panel"
+        visible={panes.previewVisible}
+        style={{
+          ...focusedPanelBorder(focus === "preview", COLORS.git),
+          backgroundColor: COLORS.panel,
+          flexGrow: panes.previewGrow,
+          flexBasis: panes.basis,
+          minHeight: 0,
+          width: panes.previewWidth,
+          paddingLeft: 1,
+          paddingRight: 1,
+        }}
+      >
+        <PreviewPane
+          item={selected}
+          details={details}
+          activeTab={previewTab}
+          focused={paginationActive && focus === "preview"}
+          width={panes.previewWidth}
+          scrollOffset={previewScrollOffset}
+          descriptionExpanded={descriptionExpanded}
+          selectedItemIndex={previewItemIndex}
+          onTabChange={onPreviewTab}
+          onToggleDescription={onToggleDescription}
+          onCopySha={onCopySha}
+          onSelectItem={onSelectPreviewItem}
+          onOpenBrowser={onOpenBrowser}
+          onCopyUrl={onCopyUrl}
+          onCopyNumber={onCopyNumber}
+          onOpenDiff={onOpenDiff}
+          watching={watching}
+          onToggleWatch={onToggleWatch}
+          loadingMore={loadingMoreDetails}
+          onLoadMore={onLoadMoreDetails}
+          workflows={workflows}
+          workflowError={workflowError}
+          onOpenWorkflow={onOpenWorkflow}
+          onReactComment={onReactComment}
+          onReplyComment={onReplyComment}
+        />
+        {boxOverlay?.("preview")}
+      </box>
     </box>
   )
 }
@@ -169,12 +167,10 @@ export function PullRequestDashboardView({
   paginationActive,
   dashboard,
   presentation,
-  layout,
+  panes,
   focus,
   selectedIndex,
   previewTab,
-  listWidth,
-  previewWidth,
   terminalWidth,
   details,
   previewScrollOffset,
@@ -248,12 +244,10 @@ export function PullRequestDashboardView({
         <DashboardPanels
           paginationActive={paginationActive}
           presentation={presentation}
-          layout={layout}
+          panes={panes}
           focus={focus}
           selectedIndex={selectedIndex}
           previewTab={previewTab}
-          listWidth={listWidth}
-          previewWidth={previewWidth}
           onSelectRow={onSelectRow}
           onPreviewTab={onPreviewTab}
           details={details}

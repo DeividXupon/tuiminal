@@ -7,6 +7,7 @@ import type {
 import { EMPTY_AGENT_MESSAGE_TURN_DETAIL } from "../model/agent-message-history"
 import { AGENT_RESUME_SOURCE_LIMIT } from "../model/agent-resume-thread"
 import type { AgentState } from "../model/agent-state"
+import type { AgentSpeechEvents } from "../model/agent-speech"
 import type { OpenCodeResumeThread } from "../model/opencode-resume-threads"
 import { projectName } from "../model/project-name"
 
@@ -29,7 +30,8 @@ export type OpenCodeHydration = {
 
 export type OpenCodeActivity = NonNullable<OpenCodeHydration["activity"]>
 
-export type OpenCodeObserverEvents = {
+export type OpenCodeObserverEvents = AgentSpeechEvents & {
+  onConnectionState?: (connected: boolean) => void
   onTaskFailed?: () => void
   onActivity: (
     activity: "thinking" | "writing" | "running" | "updating" | "coding" | "tooling",

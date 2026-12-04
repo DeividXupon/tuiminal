@@ -1,7 +1,9 @@
 import { COLORS, focusedPanelBorder } from "@xupon/tuiminal-core/settings/theme"
 import { InlineButton } from "@xupon/tuiminal-core/ui/InlineButton"
+import { DirectionalButton } from "@xupon/tuiminal-core/ui/DirectionalButton"
 import { RunnerLoadingOverlay } from "../ui/RunnerLoadingOverlay"
-import { RunnerCommandDetails } from "./RunnerCommandDetails"
+import { nextRunnerCategory } from "../model/layout"
+import { RunnerFlowList } from "./RunnerFlowList"
 import { RunnerCommandHeader } from "./RunnerCommandHeader"
 import { RunnerCommandList } from "./RunnerCommandList"
 import type { RunnerCommandPanelProps } from "./runner-view-types"
@@ -10,7 +12,6 @@ export function RunnerCommandPanel({
   id,
   commandPanelRef,
   focusPane,
-  compactCommandHeader,
   listMode,
   commands,
   setListMode,
@@ -19,7 +20,6 @@ export function RunnerCommandPanel({
   setSelectedExecutionId,
   processListRef,
   loading,
-  refreshCommands,
   commandPanelWidth,
   setFocusPane,
   manualInputRef,
@@ -36,11 +36,10 @@ export function RunnerCommandPanel({
   selectedCommandIndex,
   selectCommand,
   toggleCommand,
-  openProjectPicker,
-  selectedCommand,
-  showCommandDetails,
-  selectedCommandExecution,
   boxSelection,
+  flowNavigation,
+  changeCategory,
+  stopExecution,
 }: RunnerCommandPanelProps) {
   return (
     <box
@@ -59,16 +58,12 @@ export function RunnerCommandPanel({
     >
       <RunnerCommandHeader
         {...{
-          compactCommandHeader,
           listMode,
-          commands,
           setListMode,
           commandListRef,
-          activeExecutions,
-          setSelectedExecutionId,
           processListRef,
-          loading,
-          refreshCommands,
+          flowNavigation,
+          changeCategory,
         }}
       />
       {listMode === "commands" ? (
@@ -135,44 +130,44 @@ export function RunnerCommandPanel({
           ) : null}
         </>
       ) : null}
-      <RunnerCommandList
-        {...{
-          listMode,
-          processOptions,
-          processListRef,
-          activeExecutions,
-          selectedExecution,
-          setSelectedExecutionId,
-          narrowRunner,
-          setNarrowPane,
-          setFocusPane,
-          commandPanelWidth,
-          discoveryError,
-          commandOptions,
-          commandListRef,
-          selectedCommandIndex,
-          selectCommand,
-          toggleCommand,
-          commands,
-        }}
-      />
-      {listMode === "commands" ? (
-        <InlineButton
-          id="runner-open-project"
-          label="[N] EXECUTAR EM OUTRO PROJETO…"
-          accent={COLORS.runner}
-          onPress={() => void openProjectPicker()}
+      {listMode === "flows" && flowNavigation ? (
+        <RunnerFlowList navigation={flowNavigation} onFocus={() => setFocusPane("commands")} />
+      ) : (
+        <RunnerCommandList
+          {...{
+            listMode,
+            processOptions,
+            processListRef,
+            activeExecutions,
+            selectedExecution,
+            setSelectedExecutionId,
+            narrowRunner,
+            setNarrowPane,
+            setFocusPane,
+            commandPanelWidth,
+            discoveryError,
+            commandOptions,
+            commandListRef,
+            selectedCommandIndex,
+            selectCommand,
+            toggleCommand,
+            commands,
+            stopExecution,
+          }}
         />
-      ) : null}
-      <RunnerCommandDetails
-        {...{
-          selectedCommand,
-          showCommandDetails,
-          focusPane,
-          commandPanelWidth,
-          selectedCommandExecution,
-        }}
-      />
+      )}
+      <box style={{ height: 1, flexShrink: 0, flexDirection: "row" }}>
+        <DirectionalButton
+          direction={-1}
+          accent={COLORS.runner}
+          onPress={() => (changeCategory ?? setListMode)(nextRunnerCategory(listMode, -1))}
+        />
+        <DirectionalButton
+          direction={1}
+          accent={COLORS.runner}
+          onPress={() => (changeCategory ?? setListMode)(nextRunnerCategory(listMode, 1))}
+        />
+      </box>
       <RunnerLoadingOverlay active={listMode === "commands" && loading} kind="commands" />
       {boxSelection.overlay("runner-command-panel")}
     </box>

@@ -126,7 +126,35 @@ real remote runtime. Keyboard navigation and Master Key numbering follow that vi
 order. Compact layouts omit the subgroup headings while retaining the same order.
 Integrated Codex, Claude Code and OpenCode sessions add an activity line with thinking, code, command,
 user-visible text, and tool indicators; only the current public provider activity
-pulses.
+pulses. Each agent session reserves the first available color from the ordered
+twenty-color identity palette. Its working, blocked, done and idle marker/status and
+the bright phase of its activity indicators share that color; unknown remains muted
+gray. Closing a session releases its color for reuse without recoloring other
+agents. Colored status markers and labels have a black or white background chosen
+for greater contrast with their assigned text color, in both normal and compact
+rows. This background covers only the status text and includes idle; unknown remains neutral.
+While an agent has a pending question or approval, its whole sidebar item pulses
+with up to an 8% tint of its reserved color over the normal or selected row background.
+The tint fades continuously lighter and darker along a cosine curve, without abrupt
+on/off changes. Each new pending-input episode starts with three 200 ms cycles over
+600 ms, then repeats 1,200 ms cycles until the input is resolved. A shared 25 ms clock
+drives the fade while questions are pending; other animations keep their 100 ms pace.
+The selected, visible agent pulses too. Asynchronous Codex questions keep pulsing
+while it continues working. When the turn ends, the pulse stops even if no answer
+was submitted and the row shows the turn's resulting state.
+Pending input takes precedence in the row's marker and status label (`! Aguardando`),
+including compact rows. Answering restores the latest underlying activity or state;
+background work and its activity indicators continue independently. An accepted new
+ordinary prompt also supersedes older asynchronous questions, so the status does not
+remain waiting when the user continues outside the question's answer controls.
+Metadata updates, selection and layout changes do not restart the burst. Status
+contrast backgrounds remain readable throughout; no focus or input is changed.
+Empty space before and between the metadata tags uses this reserved color,
+including while idle; tag, button and terminal-content backgrounds stay unchanged.
+Reordering, compact
+layouts, sidebar pinning and temporary reconnects retain the assignment. If all
+twenty colors are occupied, new agents use the least occupied
+color, breaking ties in palette order. Provider wordmarks retain their own branding.
 Always use the broadly supported `...`, `{}`, `>_`, `txt`, and `●` markers so the
 activity line does not depend on a patched font. Distribute the five markers across
 the available line with space between them. `txt` covers public `agentMessage`
@@ -147,8 +175,9 @@ start, and repeat. Fitting titles stay still; title or available-width changes r
 the cycle. The animation also applies to compact rows and pinned sidebars.
 Sections stay in their chosen folders as agents start, change state and stop;
 there is no automatic AI folder. Working markers and integrated-agent activity
-indicators animate in Agents using one shared 100 ms timer. The timer stops when no
-running agent is working, no integrated session remains and no task title overflows;
+indicators animate in Agents using one shared clock, normally ticking at 100 ms and
+at 25 ms while a question fades. The timer stops when no
+running agent is working or blocked, no integrated session remains and no task title overflows;
 it also stops when the Terminal tool is inactive and on unmount. Animation updates only the
 sidebar and preserves scrolling, focus and terminal instances. Color supplements
 the marker rather than being the only signal.
@@ -197,6 +226,115 @@ informational notification that running the agent through Tuiminal enables more
 features. This does not change the borrowed process, send it input, or imply that
 Tuiminal can access its reasoning.
 
+### Speech settings (TTS)
+
+Term Agents also exposes **Voice (TTS)**. `terminalTts` in `settings.json` stores
+independent `question` and `completed` booleans (both default to false) and an
+`engine` choice (`espeak-ng`, `say`, `sapi5`, `custom`, or null before selection). Enabled
+events speak live final answers after successful completion and the public text of
+questions or approval requests from integrated providers. Existing sound notifications
+remain independent. Each announcement begins with the localized reserved color name
+and “speaking:”, for example **Azul claro falando: …** in Brazilian Portuguese.
+The same stored color assignment drives the sidebar and speech.
+
+Codex uses selected-thread public `agentMessage` finals, successful turn completion,
+blocking/nonblocking questions, asynchronous question items, and approval requests.
+Claude hooks provide `Stop.last_assistant_message`, `AskUserQuestion`, permission
+requests and input notifications. OpenCode uses live root-session question/permission
+or v2 form events and final text hydrated after an observed successful completion.
+Repeated events are deduplicated per launch; loaded history, reasoning, intermediate
+commentary, failed/interrupted turns and unrelated sessions do not trigger speech.
+Screen-only agents and Claude background roster attachments do not expose these
+public message bodies and do not synthesize them from terminal output. Speaking never
+submits answers or approval decisions. Automatic playback failure leaves the normal
+agent controls usable. Tests/demos set `TUIMINAL_AGENT_TTS=0` to suppress automatic speech.
+
+Opening the category silently probes installed engines on the host running Tuiminal.
+eSpeak NG is discovered through PATH and standard Windows installation directories;
+macOS `say` is available only on macOS, and Windows PowerShell probes SAPI 5 voices
+only on Windows. Unavailable engines remain visible but cannot be selected. A saved
+unavailable choice is retained and disables testing until an available engine is
+selected. The **Detect again** action refreshes detection without installing software
+or changing preferences.
+
+Engine rows show estimated delay instead of an **Available** label: eSpeak NG
+**5–50 ms**, macOS `say` **50–200 ms**, and Microsoft SAPI 5 **50–300 ms**.
+These are reference estimates supplied for the
+settings UI, not measurements from detection or playback. Detecting and unavailable
+states remain explicit, and unavailable engines remain disabled.
+
+The form groups Events, Speech engines and Test voice with spacing and one highlighted
+control. Provider latency/status stays separate from the engine name, stacking on
+narrow screens. A short notice explains the supported automatic speech events.
+From category navigation, `[Enter]` enters the form. `[↑/↓]` or `[J/K]` and
+`[Tab]`/`[Shift+Tab]` move through controls in visual order, wrapping and skipping
+disabled engines/actions. `[Enter]` activates the selected control; `[Space]` also
+toggles event checkboxes. Selecting the text field and pressing `[Enter]` starts
+editing; `[Enter]` in the input or the **Test voice** button speaks 1–1,000 characters.
+`[Tab]`/`[Shift+Tab]` leave editing and move to the next/previous enabled control.
+`[Esc]` first leaves the input, then returns to category navigation, then closes
+settings. Typing retains literal application shortcuts. Individual `1`, `2`, `U`,
+`I`, `P` and `S` bindings are absent; the footer shows navigation rather than
+per-action keys. Mouse controls retain the same selection and activation behavior.
+The selected control scrolls into view after layout, including after resize.
+New action feedback scrolls into view when it fits alongside the selected control.
+The form scrolls with the mouse wheel or `[PgUp/PgDn]` when a field is not being edited.
+The test text is not persisted; failed playback preserves it for retry.
+
+Built-in engines receive UTF-8 stdin without shell interpolation or SAPI XML interpretation.
+eSpeak NG and macOS `say` use the UI language captured when each speech request is queued.
+eSpeak NG always passes `-s 150 -p 50 -a 100 -g 3` (speed, pitch, amplitude and word
+gap); macOS `say` always passes `-r 200`, including for Russian:
+
+| UI language | eSpeak NG voice | `say` voice |
+| --- | --- | --- |
+| English | `en` | Daniel |
+| Spanish | `es` | Paulina |
+| Japanese | `ja` | Kyoko |
+| Simplified Chinese | `cmn` | Tingting |
+| Korean | `ko` | Yuna |
+| Russian | `ru` | Milena |
+| Brazilian Portuguese | `pt-br` | Luciana |
+
+SAPI 5 uses its default voice. A missing requested voice produces the existing
+playback failure feedback; no voice is downloaded automatically. The test input
+remains the user's text and is not replaced with a fixed completion message.
+Probes have a three-second deadline,
+and each speech process has a thirty-second deadline. Automatic announcements are
+serialized, bounded to 32 pending events and 40,000 characters per event, and split
+into short Unicode-safe chunks so long answers are not rejected by the preview
+input limit. Closing/restarting a session cancels its queued and active speech;
+disabling its event or changing the engine cancels it within the playback settings
+check interval (100 ms). Shutdown retires all queued and active jobs. A manual
+preview replaces pending speech; **Stop**, engine changes, returning to category
+navigation and leaving the category cancel that preview. Replacement waits for
+the previous child to exit; probe/playback output never reaches the terminal.
+Audio plays on the Tuiminal host; SSH does not forward it.
+
+#### Custom Bash function
+
+**Custom (Bash)** stores only the function name in the personal setting
+`terminalTts.bashFunction`. Define the function in `~/.bashrc` on Linux or
+macOS, or in the Git Bash home directory on Windows:
+
+```bash
+ex() {
+  node "$HOME/scripts/manga.js" "$@"
+}
+```
+
+Save `ex` with `[Enter]`. Saving an empty name disables custom playback.
+Detection checks for Bash without starting it. Preview and enabled automatic
+events start Bash in a temporary working directory. Bash loads its interactive
+startup file, confirms the name refers to a function, and passes the text as a
+single literal argument. The function handles credentials, performs synthesis
+and waits for audio playback before returning. The user can export credentials
+inside Bash or load them from a personal file in the function. Changing the
+function cancels its queued and active announcements as well as any preview.
+
+The function runs with the user's filesystem and network permissions. Use
+personal code that you trust. Only the personal settings select the function.
+
 ## Integrated providers
 
 Integrated agents use a closed, typed first-party provider registry; it is not a
@@ -227,7 +365,12 @@ launching. The user composes tasks and handles approvals in Codex's own interfac
 localhost WebSocket relay passes the CLI protocol through unchanged while Tuiminal
 reads public thread, turn, and item events from the server stream. It never submits
 agent input or approvals, and never reads private reasoning. The app-server, relay,
-and PTY are stopped together when a local session closes. A remote session instead
+and PTY are stopped together when a local session closes. Local app-servers own
+separate process groups, including any CLI launcher and native server child. Shutdown
+waits for retirement, escalates after the graceful deadline, and retains cleanup
+ownership on failure so reopening does not leave the previous server holding the
+conversation. Temporary local servers used to list conversations follow the same
+lifecycle. A remote session instead
 first probes the official shared Codex daemon on its SSH host. The bounded probe must
 validate both CLI versions, the directory, the remote account, `app-server daemon` and
 `app-server proxy` capabilities, daemon startup and a valid `initialize` response
@@ -275,7 +418,11 @@ models. `UserPromptSubmit` starts an in-memory turn with thinking activity.
 `PreToolUse` and `MessageDisplay` set the code, command, tool or text activity, which
 holds until the next such signal or turn boundary because hooks expose no
 model-generation event; display after `Stop` never reopens a turn.
-`PermissionRequest` marks it blocked and `Stop` publishes the final assistant message
+`AskUserQuestion` and `ExitPlanMode` tool starts, and `PermissionRequest`, mark it
+blocked. Pending tool IDs survive unrelated tool completions and displayed text;
+their result or failure, a new prompt, or a turn/session boundary clears the wait.
+This follows the public [Claude hook lifecycle](https://code.claude.com/docs/en/hooks).
+`Stop` publishes the final assistant message
 and authoritative successful completion. The task title is the session title Claude
 publishes through OSC 0/2 (its `/rename` name or generated title, see
 [Task titles](#task-titles)); the session's first prompt stands in only until one is
@@ -289,6 +436,9 @@ host. Explicit Master Key searches also query the official local
 `claude agents --json --all` roster and merge background sessions discovered outside
 Tuiminal with this index. Foreground conversations outside the index remain available
 through Claude's own `/resume`; the search does not read private transcript files.
+Local searches publish the index immediately, then allow three seconds for background
+discovery. The roster has a 1 MiB output budget and retains at most 120 summaries;
+failed or timed-out discovery preserves known conversations for filtering and resuming.
 
 For SSH projects, Claude Code 2.1.285 or newer first tries to create an empty official
 background session with a preselected UUID, then attaches its TUI, or attaches the
@@ -314,7 +464,7 @@ use the `background` transport, which shows no per-tool activity row. It never r
 `~/.claude/jobs`. Application shutdown removes only the attachment and observer, so an
 in-progress turn continues.
 Explicit pane close additionally resolves the public short ID and runs `claude stop`;
-that close lease remains available if the disposable attachment has already exited.
+that close lease remains available after an attachment failure.
 Persistent background sessions expose only that public state and the bounded resume row;
 detailed hook history is unavailable for them. Process-local settings disable
 automatic background worktree isolation for this launch so Live Diff and synchronization
@@ -361,6 +511,11 @@ root conversation. Input and approvals remain in the official TUI. Reasoning par
 not displayed, while public user prompts, attachments, model identity, final responses,
 tool activity, and file changes feed the same provider-neutral history model used by
 the Terminal UI. The observer never scrapes rendered terminal output.
+Question, permission and form requests remain pending by ID through concurrent
+activity. Their reply, rejection or cancellation releases only the matching request;
+completion, interruption or session failure clears the remaining waits. Both legacy
+question events and the current [form events](https://opencode.ai/docs/api) use this
+lifecycle, including when the selected conversation is already visible.
 
 One OpenCode PTY receives one Agents row. OpenCode v2 is launched with a process-local
 CLI override that hides its session tab rail and keeps terminal-title signaling enabled;
@@ -434,16 +589,30 @@ with an `inProgress` turn also starts activity when `turn/started` is absent; du
 start evidence cannot reset an active turn or its pending approvals. State is scoped
 to the selected thread and turn; late item events cannot reopen a completed turn.
 A later public `thread/status/changed` transition to active resumes working or blocked
-state even when turn-start evidence is absent. Events for already completed turns
-remain ignored while the observer acquires the new turn identity.
+state even when turn-start evidence is absent. Live activity for a different turn
+in the selected thread can also resume work after completion. Events from turns
+already completed or superseded remain ignored.
 Approval requests, blocking user-input requests and MCP elicitations stay blocked until resolved, with concurrent
-requests tracked independently. Nonblocking questions do not pause activity. Both
+requests tracked independently. Nonblocking questions do not pause activity; their
+pending-input flag drives the sidebar pulse independently of work state and visibility.
+Nonblocking RPC requests resolve through their response or `serverRequest/resolved`.
+The Codex `request_user_input_async` tool instead emits `agentMessage` items with
+`delivery: "async"` and a `questions` array. Track each item/question index through
+`item/started` and `item/completed` without duplicating it. Structured
+`send_user_message_question_reply` input resolves only its matching question IDs,
+after server acceptance or a public user-message echo; rejected submissions stay pending.
+Unrelated activity leaves unanswered questions pending until the current turn ends.
+An accepted new ordinary user prompt clears the questions it supersedes. Selecting
+a different conversation clears the old pending questions. Both
 approval and user-input waiting flags are restored on resume. Explicit thread idle
 clears stale working state without claiming success or acknowledging unseen completion.
 Claude uses its public `Stop` hook and never
 treats silence or a permission event as completion. For OpenCode, public session,
 message, tool, permission, question, and status events provide the corresponding state,
-followed by bounded hydration. Silence does not complete a task for any provider.
+followed by bounded hydration. Selecting a session also refreshes its public status.
+Live events take precedence over a status read started earlier. A recognized idle
+snapshot confirms a settled execution and makes subsequent active snapshots eligible
+to report new work. Silence does not complete a task for any provider.
 Starting, resuming, or forking a thread hydrates its task title from the returned
 public thread name, using the earliest available user message while unnamed;
 later `thread/name/updated` events replace it. Resume also
@@ -459,9 +628,10 @@ observation rules above.
 A result is seen when its pane is visible in the active Terminal tool, with no
 Terminal dialog or Master Key menu open. Both visible split panes count; a hidden
 maximized sibling does not. Opening a different tool or global settings does not
-acknowledge completion. New work resets the completion cycle. Leaving the agent
-process returns its row to Sessions; app-server or PTY exit/failure retains the
-normal process marker and output there.
+acknowledge completion. New work resets the completion cycle. An agent that returns
+to a shell leaves that shell available under Terminals. A clean exit from an integrated
+agent closes its terminal and leaves any provider-managed persistent turn running.
+Unexpected exits retain the process marker and output for recovery or inspection.
 
 ## Task titles
 
@@ -553,7 +723,9 @@ unknown transitions still advance on their normal polling cadence. When the agen
 ends, the shadow terminal is released while later bytes remain eligible for a new
 agent identity. The visible terminal always receives output immediately.
 
-This is heuristic observation, not a process-control authority. Unsupported UI
+Activity observation does not authorize process control. Integrated connection
+recovery separately watches explicit transport failures and recognized connection
+controls, as described in [Terminal](terminal.md#native-and-tmux-sessions). Unsupported UI
 versions, localized agent controls, small/wrapped screens, opaque wrappers, remote
 sessions and very short turns can be missed. Windows cannot distinguish a
 background agent using CIM alone. Unrecognized CLIs require an additional command

@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test"
+import { randomUUID } from "node:crypto"
 import * as commands from "../packages/feature-terminal/src/services/tmux-command"
 import * as terminal from "../packages/feature-terminal/src/services/terminal"
 import { startTmuxTerminal } from "../packages/feature-terminal/src/services/tmux-terminal"
 import { sendTmuxInput } from "../packages/feature-terminal/src/services/tmux-input"
 import { TmuxMirrorRefresh } from "../packages/feature-terminal/src/services/tmux-mirror-refresh"
+import { TmuxPaneClosedError } from "../packages/feature-terminal/src/services/tmux-mirror"
 import * as sizing from "../packages/feature-terminal/src/services/tmux-mirror-size"
 import { AgentMonitor } from "../packages/feature-terminal/src/services/agent-monitor"
 import {
@@ -115,15 +117,83 @@ test("mirror paints existing agent content, follows the exact pane and never att
     expect(all).not.toContain(forbidden)
 })
 
-test("missing pane fails without creating any replacement shell", async () => {
-  command = spyOn(commands, "runTmux").mockRejectedValue(new Error("can't find pane: %6"))
+test("a pane removed before launch is reported as closed", async () => {
+  command = spyOn(commands, "runTmux").mockImplementation(async (args) => {
+    if (args.includes("list-panes")) return "%60\n"
+    throw new Error("can't find pane: %6")
+  })
   native = spyOn(terminal, "startTermAgentsProcess")
   await expect(
     startTmuxTerminal([], { onData: () => {}, onExit: () => {} }, target),
-  ).rejects.toThrow("can't find pane")
+  ).rejects.toBeInstanceOf(TmuxPaneClosedError)
   expect(native).not.toHaveBeenCalled()
   expect(command.mock.calls.flatMap(([args]) => args)).not.toContain("new-session")
 })
+
+test("capture errors still report failure while the source pane exists", async () => {
+  command = spyOn(commands, "runTmux").mockResolvedValue(snapshot("READY"))
+  const exited = Promise.withResolvers<terminal.TermAgentsExit>()
+  const handle = await startTmuxTerminal([], { onData: () => {}, onExit: exited.resolve }, target)
+  handles.push(handle)
+  command.mockImplementation(async (args) => {
+    if (args.includes("list-panes")) return "%6\n"
+    throw new Error("capture timed out")
+  })
+  expect(await exited.promise).toEqual({ code: 1, signal: null, stopped: false })
+})
+
+test.skipIf(process.platform === "win32" || !Bun.which("tmux"))(
+  "mirrors close when their source window or the last pane disappears in tmux",
+  async () => {
+    fit?.mockRestore()
+    const prefix = ["-L", `tuiminal-mirror-test-${randomUUID()}`, "-f", "/dev/null"]
+    const createPane = (args: string[]) =>
+      commands.runTmux([
+        ...prefix,
+        ...args,
+        "-P",
+        "-F",
+        "#{socket_path}\t#{session_id}\t#{pane_id}",
+        "cat",
+      ])
+    const mirror = async (output: string) => {
+      const [socket, sessionId, paneId] = output.trim().split("\t")
+      if (!socket || !sessionId || !paneId) throw new Error("Missing fixture pane IDs")
+      const exited = Promise.withResolvers<terminal.TermAgentsExit>()
+      const handle = await startTmuxTerminal(
+        [],
+        { columns: 94, rows: 29, onData: () => {}, onExit: exited.resolve },
+        { socket, sessionId, paneId, name: "fixture" },
+      )
+      handles.push(handle)
+      return { handle, paneId, exited: exited.promise }
+    }
+    try {
+      const original = await createPane(["new-session", "-d", "-s", "fixture"])
+      const sibling = await createPane(["split-window", "-dh"])
+      const otherWindow = await createPane(["new-window", "-d"])
+      const first = await mirror(original)
+      const second = await mirror(sibling)
+      const last = await mirror(otherWindow)
+      const closed: terminal.TermAgentsExit = {
+        code: null,
+        signal: null,
+        stopped: false,
+        tmuxPaneClosed: true,
+      }
+
+      await commands.runTmux([...prefix, "kill-window", "-t", first.paneId])
+      expect(await Promise.all([first.exited, second.exited])).toEqual([closed, closed])
+      expect(await last.handle.readAgentPid?.()).toBeGreaterThan(0)
+
+      await commands.runTmux([...prefix, "kill-pane", "-t", last.paneId])
+      expect(await last.exited).toEqual(closed)
+    } finally {
+      await commands.runTmux([...prefix, "kill-server"]).catch(() => {})
+    }
+  },
+  15_000,
+)
 
 test("mirror fits its actual viewport and waits for source restoration before reporting disconnection", async () => {
   command = spyOn(commands, "runTmux").mockResolvedValue(snapshot("READY"))

@@ -23,6 +23,7 @@ export type TermAgentsPaneProps = {
   visible: boolean
   appearanceKey: string
   paletteSequence: string
+  terminalBackground?: string | undefined
   context?: TerminalRepositoryContext | undefined
   syncStatus?: RemoteProjectSyncStatus | undefined
   masterKey?: string
@@ -215,11 +216,14 @@ export function sameTerminalPane(previous: TermAgentsPaneProps, next: TermAgents
   return (
     previous.session.id === next.session.id &&
     previous.session.status === next.session.status &&
+    previous.session.agentColor === next.session.agentColor &&
+    previous.session.reconnecting === next.session.reconnecting &&
     previous.active === next.active &&
     previous.toolActive === next.toolActive &&
     previous.visible === next.visible &&
     previous.appearanceKey === next.appearanceKey &&
     previous.paletteSequence === next.paletteSequence &&
+    previous.terminalBackground === next.terminalBackground &&
     previous.context === next.context &&
     previous.syncStatus === next.syncStatus &&
     terminalAgentOrigin(previous.session) === terminalAgentOrigin(next.session) &&

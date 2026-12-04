@@ -42,11 +42,11 @@ Compact mode retains its existing four-row header and canvas background.
 
 ## Responsive layouts
 
-- Wide (`≥118 × 22`): list on the left, preview on the right.
-- Medium (`≥76 × 20`): list above, preview below.
+- Wide (`≥118 × 22`): side-by-side list and preview.
+- Medium (`≥76 × 20`): stacked list and preview.
 - Narrow: one pane; `[L/→/Enter]` opens preview, `[H/←/Esc]` returns.
-- Placement follows terminal dimensions automatically. Legacy saved placement
-  fields remain readable but have no effect. `[P]` and `[Shift+P]` are unbound.
+- `defaults.preview` in `git-issues.yaml` controls visibility, order, and proportions
+  using the [shared PR preview options](./git-pr-interface.md#5-responsive-contract).
 
 ## Focus, layers, and states
 
@@ -129,13 +129,13 @@ submission. Only a matching host, repository, issue path, and number confirms it
 Any error after dispatch is uncertain and requires a GitHub check before another
 manual attempt. The draft remains in memory and no project file changes.
 
-- Profiles use `$XDG_CONFIG_HOME/tuiminal/git-issues.yaml`, falling back to
-  `~/.config/tuiminal/git-issues.yaml`, with atomic `0600` writes and canonical
-  project-root keys. Never silently replace invalid configuration.
-- Without an explicit profile, repository/account selection follows the
-  [PR rule](./git-pr-interface.md). Every search requires `is:issue` and
-  `archived:false`; `is:pr` is rejected. An explicitly saved empty list means
-  account scope.
+- Issue sections and the selected repository scope are global across projects.
+  `$XDG_CONFIG_HOME/tuiminal/git-issues.yaml` uses atomic `0600` writes and falls
+  back to `~/.config/tuiminal/git-issues.yaml` when `XDG_CONFIG_HOME` is unset.
+  Repository selection and legacy migration follow the
+  [PR persistence rules](./git-pr-interface.md#data-persistence-and-action-contracts).
+  Every search requires `is:issue` and `archived:false`. An explicitly saved
+  empty repository list means account scope.
 - Writes include comments, assignment/unassignment, label deltas,
   `gh issue develop --checkout`, closing, and reopening. Prepare host, node ID,
   repository, number, state, `updatedAt`, and authentication generation; reauthenticate,

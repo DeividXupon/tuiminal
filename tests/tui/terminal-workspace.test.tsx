@@ -56,6 +56,7 @@ import {
 } from "../../packages/feature-terminal/src/services/codex-relay-observer"
 import * as liveDiff from "../../packages/feature-terminal/src/services/live-diff"
 import * as liveDiffProjects from "../../packages/feature-terminal/src/services/live-diff-projects"
+import * as terminalWebLinks from "../../packages/feature-terminal/src/services/open-terminal-web-link"
 import type { OpenCodeObserverEvents } from "../../packages/feature-terminal/src/services/opencode-api"
 import * as openCodeServer from "../../packages/feature-terminal/src/services/opencode-server"
 import * as remoteHandshake from "../../packages/feature-terminal/src/services/remote-codex-handshake"
@@ -502,8 +503,18 @@ test("tmux helper Master Key uses compact Actions and Agents tabs", async () => 
   const origin = renderable("terminal-resume-origin-compact-agent")
   expect(spanColor("Open", origin.screenY)).toEqual(RGBA.fromHex(COLORS.muted).toInts())
   expect(spanColor("Code", origin.screenY)).toEqual(RGBA.fromHex(COLORS.text).toInts())
-  expect(spanBackground("Open", origin.screenY)).toEqual(RGBA.fromHex(COLORS.panelAlt).toInts())
-  expect(spanBackground("Code", origin.screenY)).toEqual(RGBA.fromHex(COLORS.panelAlt).toInts())
+  const providerTag = renderable("terminal-resume-provider-compact-agent")
+  const projectTag = renderable("terminal-resume-project-compact-agent")
+  const locationTag = renderable("terminal-resume-location-compact-agent")
+  expect(projectTag.screenX).toBe(providerTag.screenX + providerTag.width + 1)
+  expect(locationTag.screenX).toBeGreaterThanOrEqual(projectTag.screenX + projectTag.width + 1)
+  expect(locationTag.screenX + locationTag.width).toBe(origin.screenX + origin.width)
+  expect(locationTag.screenX + locationTag.width).toBeLessThanOrEqual(modal.screenX + modal.width)
+  expect(tui.captureCharFrame().split("\n")[origin.screenY]).toContain("Local")
+  const title = renderable("terminal-resume-title-compact-agent")
+  const state = renderable("terminal-resume-state-compact-agent")
+  expect(title.screenX + title.width).toBeLessThanOrEqual(state.screenX)
+  expect(state.screenX + state.width).toBeLessThanOrEqual(modal.screenX + modal.width)
 
   await click("terminal-action-tab-actions")
   expect(tui.renderer.root.findDescendantById("terminal-action-panel")).toBeDefined()
@@ -1006,23 +1017,25 @@ test("Master Key lists and resumes conversations from the local Codex /resume li
   await key("/")
   await act(async () => tui?.mockInput.typeText("login"))
   await tui?.renderOnce()
-  expect(tui?.captureCharFrame()).toContain("AGENTES · RETOMAR")
+  expect(tui?.captureCharFrame()).toContain("RETOMAR CONVERSA")
   expect(tui?.captureCharFrame()).toContain("Revisar autenticação")
-  expect(tui?.captureCharFrame()).toContain("└  Corrija o fluxo de login do projeto")
-  expect(tui?.captureCharFrame()).toContain("Local  project  ⎇ feature/login")
-  expect(spanColor("Revisar autenticação")).toEqual(RGBA.fromHex(COLORS.terminal).toInts())
-  expect(spanBackground("Revisar autenticação")).toEqual(RGBA.fromHex(COLORS.panelRaised).toInts())
-  const threadTitle = renderable("terminal-resume-title-0199-resume-login")
-  expect(spanColor("──", threadTitle.screenY)).toEqual(RGBA.fromHex(COLORS.border).toInts())
+  expect(tui?.captureCharFrame()).toContain("Corrija o fluxo de login do projeto")
+  expect(tui?.captureCharFrame()).toMatch(/Codex   project\s+Local/)
+  expect(spanColor("Revisar autenticação")).toEqual(RGBA.fromHex(COLORS.text).toInts())
+  expect(
+    tui?.renderer.root.findDescendantById("terminal-resume-rule-0199-resume-login"),
+  ).toBeUndefined()
   await key("escape")
   expect(tui?.renderer.currentFocusedRenderable?.id).toBe("terminal-actions")
   await arrow("right")
-  expect(tui?.captureCharFrame()).toContain("› AGENTES · RETOMAR")
+  expect(tui?.captureCharFrame()).toContain("› RETOMAR CONVERSA")
+  expect(tui?.captureCharFrame()).toContain("Última resposta")
+  expect(tui?.captureCharFrame()).toContain("⎇ feature/login")
   expect(tui?.captureCharFrame()).toContain("O login foi corrigido")
   expect(tui?.captureCharFrame()).toContain("passaram.")
   expect(tui?.captureCharFrame()).toContain("Corrija o fluxo de login do projeto")
-  expect(tui?.captureCharFrame()).toContain("Ocioso · 2m")
-  expect(spanColor("· 2m")).toEqual(RGBA.fromHex(COLORS.text).toInts())
+  expect(tui?.captureCharFrame()).toContain("há 2 min")
+  expect(spanColor("há 2 min")).toEqual(RGBA.fromHex(COLORS.muted).toInts())
   const responsePanel = tui?.renderer.root.findDescendantById("terminal-agent-response-panel")
   const responseText = tui?.renderer.root.findDescendantById("terminal-agent-response-text")
   const actionsModal = tui?.renderer.root.findDescendantById("terminal-actions")
@@ -1038,6 +1051,7 @@ test("Master Key lists and resumes conversations from the local Codex /resume li
   expect(spanColor("O login foi corrigido")).toEqual(RGBA.fromHex(COLORS.focus).toInts())
   await arrow("down")
   expect(tui?.captureCharFrame()).toContain("A experiência mobile foi revisada.")
+  expect(tui?.captureCharFrame()).toContain("⎇ feature/login-mobile")
   await arrow("up")
   expect(tui?.captureCharFrame()).toContain("O login foi corrigido")
   await key("enter")
@@ -1073,13 +1087,16 @@ test("Master Key resumes an OpenCode conversation with the official attached TUI
   await key("b", true)
   await arrow("right")
 
-  expect(tui?.captureCharFrame()).toContain("OpenCode · Local")
+  expect(tui?.captureCharFrame()).toMatch(/OpenCode   opencode-project\s+Local/)
   expect(tui?.captureCharFrame()).toContain("Implementar integração")
   const origin = renderable("terminal-resume-origin-ses_opencode")
   expect(spanColor("Open", origin.screenY)).toEqual(RGBA.fromHex(COLORS.muted).toInts())
   expect(spanColor("Code", origin.screenY)).toEqual(RGBA.fromHex(COLORS.text).toInts())
   expect(spanBackground("Open", origin.screenY)).toEqual(RGBA.fromHex(COLORS.panelAlt).toInts())
-  expect(spanBackground("Code", origin.screenY)).toEqual(RGBA.fromHex(COLORS.panelAlt).toInts())
+  const project = renderable("terminal-resume-project-ses_opencode")
+  const location = renderable("terminal-resume-location-ses_opencode")
+  expect(location.screenX).toBeGreaterThan(project.screenX + project.width + 1)
+  expect(location.screenX + location.width).toBe(origin.screenX + origin.width)
   expect(spanColor("Local", origin.screenY)).toEqual(RGBA.fromHex(COLORS.success).toInts())
   await key("enter")
 
@@ -1214,43 +1231,32 @@ test("Master Key Agents merges local and remote Codex conversations", async () =
   expect(tui?.captureCharFrame()).toContain("Agente remoto")
   expect(tui?.captureCharFrame()).toContain("Projeto remoto")
   expect(tui?.captureCharFrame()).toContain("Projeto local")
-  expect(tui?.captureCharFrame()).toContain("Codex · Remoto  Servidor do trabalho")
-  expect(tui?.captureCharFrame()).toContain("Codex · Local  local  ⎇ feature/local")
-  expect(tui?.captureCharFrame()).toContain("⎇ main")
+  expect(tui?.captureCharFrame()).toMatch(/Codex   project\s+Remoto: Servidor do trabalho/)
+  expect(tui?.captureCharFrame()).toMatch(/Codex   local\s+Local/)
+  expect(tui?.captureCharFrame()).toContain("⎇ feature/local")
+  expect(tui?.captureCharFrame()).not.toContain("⎇ main")
   const localOrigin = renderable("terminal-resume-origin-local-thread")
   const remoteOrigin = renderable("terminal-resume-origin-remote-thread")
-  const localMarker = renderable("terminal-resume-marker-local-thread")
-  const remoteMarker = renderable("terminal-resume-marker-remote-thread")
-  const localConnector = renderable("terminal-resume-connector-local-thread")
-  const remoteConnector = renderable("terminal-resume-connector-remote-thread")
+  const localTitle = renderable("terminal-resume-title-local-thread")
+  const remoteTitle = renderable("terminal-resume-title-remote-thread")
   const localDetail = renderable("terminal-resume-detail-local-thread")
   const remoteDetail = renderable("terminal-resume-detail-remote-thread")
-  const localProject = renderable("terminal-resume-project-local-thread")
-  const remoteProject = renderable("terminal-resume-project-remote-thread")
-  const localRail = renderable("terminal-resume-rail-local-thread-0") as TextRenderable
-  const localRailMiddle = renderable("terminal-resume-rail-local-thread-1")
-  const localRailBottom = renderable("terminal-resume-rail-local-thread-2")
-  const remoteRail = renderable("terminal-resume-rail-remote-thread-0") as TextRenderable
-  expect(localDetail.screenY).toBe(localOrigin.screenY - 1)
-  expect(remoteDetail.screenY).toBe(remoteOrigin.screenY - 1)
-  expect(localConnector.screenX).toBe(localMarker.screenX)
-  expect(remoteConnector.screenX).toBe(remoteMarker.screenX)
-  expect(localOrigin.screenX).toBe(localMarker.screenX)
-  expect(remoteOrigin.screenX).toBe(remoteMarker.screenX)
-  expect(localProject.screenY).toBe(localOrigin.screenY)
-  expect(remoteProject.screenY).toBe(remoteOrigin.screenY)
-  expect(localRailMiddle.screenX).toBe(localRail.screenX)
-  expect(localRailBottom.screenX).toBe(localRail.screenX)
-  expect(localRailMiddle.screenY).toBe(localRail.screenY + 1)
-  expect(localRailBottom.screenY).toBe(localRail.screenY + 2)
-  expect(localRail.fg.toInts()).toEqual(RGBA.fromHex(COLORS.terminal).toInts())
-  expect(remoteRail.fg.toInts()).toEqual(RGBA.fromHex(COLORS.panelRaised).toInts())
-  expect(spanColor("└", localConnector.screenY)).toEqual(RGBA.fromHex(COLORS.border).toInts())
+  expect(localOrigin.screenY).toBe(localTitle.screenY + 1)
+  expect(remoteOrigin.screenY).toBe(remoteTitle.screenY + 1)
+  expect(localDetail.screenY).toBe(localTitle.screenY + 2)
+  expect(remoteDetail.screenY).toBe(remoteTitle.screenY + 2)
+  expect(localOrigin.screenX).toBe(localTitle.screenX)
+  expect(remoteOrigin.screenX).toBe(remoteTitle.screenX)
+  expect(localDetail.screenX).toBe(localTitle.screenX)
+  expect(remoteDetail.screenX).toBe(remoteTitle.screenX)
+  const lines = () => (tui?.captureCharFrame() ?? "").split("\n")
+  expect(lines()[localTitle.screenY]).toContain("▸ Agente local")
+  expect(lines()[remoteTitle.screenY]).not.toContain("▸")
   expect(spanColor("Projeto local", localDetail.screenY)).toEqual(
-    RGBA.fromHex(COLORS.text).toInts(),
+    RGBA.fromHex(COLORS.muted).toInts(),
   )
   expect(spanColor("Projeto remoto", remoteDetail.screenY)).toEqual(
-    RGBA.fromHex(COLORS.text).toInts(),
+    RGBA.fromHex(COLORS.muted).toInts(),
   )
   expect(spanColor("Local", localOrigin.screenY)).toEqual(RGBA.fromHex(COLORS.success).toInts())
   expect(spanBackground("Local", localOrigin.screenY)).toEqual(
@@ -1261,8 +1267,10 @@ test("Master Key Agents merges local and remote Codex conversations", async () =
     RGBA.fromHex(COLORS.databaseSelectionBg).toInts(),
   )
   await arrow("down")
-  expect(localRail.fg.toInts()).toEqual(RGBA.fromHex(COLORS.border).toInts())
-  expect(remoteRail.fg.toInts()).toEqual(RGBA.fromHex(COLORS.terminal).toInts())
+  expect(lines()[localTitle.screenY]).not.toContain("▸")
+  expect(lines()[remoteTitle.screenY]).toContain("▸ Agente remoto")
+  expect(tui?.captureCharFrame()).toContain("⎇ main")
+  expect(tui?.captureCharFrame()).not.toContain("⎇ feature/local")
 })
 
 test("a remote Codex conversation resumes through its original SSH profile", async () => {
@@ -1383,7 +1391,7 @@ test("the compatibility guide retries the exact remote resumed conversation", as
   expect(tui?.captureCharFrame()).not.toContain("ATUALIZAR CODEX")
 })
 
-test("Master Key idle time uses the light palette's primary text color", async () => {
+test("Master Key recency uses the light palette's secondary text color", async () => {
   updateUiSettings({ colorMode: "light", palette: "prime" })
   await mount(false, 140, 36)
   await act(async () => {
@@ -1405,8 +1413,8 @@ test("Master Key idle time uses the light palette's primary text color", async (
   await key("b", true)
   await arrow("right")
 
-  expect(tui?.captureCharFrame()).toContain("Ocioso · 2m")
-  expect(spanColor("· 2m")).toEqual(RGBA.fromHex(paletteFor("prime", "light").text).toInts())
+  expect(tui?.captureCharFrame()).toContain("há 2 min")
+  expect(spanColor("há 2 min")).toEqual(RGBA.fromHex(paletteFor("prime", "light").muted).toInts())
   const idleTitle = renderable("terminal-resume-title-0199-resume-light-idle")
   expect(spanBackground("Agente ocioso", idleTitle.screenY)).toEqual(
     RGBA.fromHex(paletteFor("prime", "light").panelRaised).toInts(),
@@ -1914,11 +1922,11 @@ test("Master Key opens a centered searchable modal and Escape restores terminal 
   const uploadFiles = renderable("terminal-action-.")
   const remoteSync = renderable("terminal-action-r")
   const chooseBox = renderable("terminal-action-m")
-  expect(sentMessages.screenY).toBe(newCodex.screenY + 2)
-  expect(liveDiff.screenY).toBe(sentMessages.screenY + 2)
-  expect(uploadFiles.screenY).toBe(liveDiff.screenY + 2)
-  expect(remoteSync.screenY).toBe(uploadFiles.screenY + 2)
-  expect(chooseBox.screenY).toBe(remoteSync.screenY + 2)
+  const actions = [newCodex, sentMessages, liveDiff, uploadFiles, remoteSync, chooseBox]
+  for (const [index, action] of actions.entries()) {
+    expect(action.height).toBe(2)
+    expect(action.screenY).toBe(newCodex.screenY + index * 3)
+  }
   expect(tui?.renderer.root.findDescendantById("terminal-action-g")).toBeUndefined()
   expect(tui?.renderer.root.findDescendantById("terminal-action-c")).toBeDefined()
   expect(spanColor("Novo agente", newCodex.screenY)).toEqual(RGBA.fromHex(COLORS.text).toInts())
@@ -2303,6 +2311,62 @@ test("mouse wheel scrolls terminal history without sending input to the shell", 
   await tui?.renderOnce()
   expect(terminal.screen().text).not.toContain("history-79")
   expect(inputs[0]).toEqual([])
+})
+
+test("clicking a terminal control forwards both mouse events in the pane's coordinates", async () => {
+  await mount()
+  await leader("n")
+  const first = focusedTerminal()
+  await split("c")
+  expect(focusedTerminal()).not.toBe(first)
+  await act(async () => starts[0]?.onData(new TextEncoder().encode("\x1b[?1000h\x1b[?1006h[Open]")))
+  await tui?.renderOnce()
+
+  await act(async () => tui?.mockMouse.click(first.screenX + 2, first.screenY))
+  await tui?.renderOnce()
+  expect(focusedTerminal()).toBe(first)
+  expect(inputs[0]).toEqual(["\x1b[<0;3;1M", "\x1b[<0;3;1m"])
+  expect(inputs[1]).toEqual([])
+
+  await act(async () =>
+    tui?.mockMouse.click(first.screenX + 2, first.screenY, undefined, {
+      modifiers: { ctrl: true },
+    }),
+  )
+  expect(inputs[0]?.slice(2)).toEqual(["\x1b[<16;3;1M", "\x1b[<16;3;1m"])
+})
+
+test("Alt+click opens the visible web URL without also sending a click to the terminal", async () => {
+  const open = spyOn(terminalWebLinks, "openTerminalWebLink").mockImplementation(() => {})
+  try {
+    await mount()
+    await leader("n")
+    const terminal = focusedTerminal()
+    await act(async () => {
+      starts[0]?.onData(
+        new TextEncoder().encode("\x1b[?1000h\x1b[?1006h界 https://example.test/help."),
+      )
+    })
+    await tui?.renderOnce()
+    const x = terminal.screenX + 5
+    const y = terminal.screenY
+    const mouse = tui?.mockMouse
+    if (!mouse) throw new Error("Terminal mouse fixture is unavailable.")
+
+    await act(async () => mouse.click(x, y))
+    expect(open).not.toHaveBeenCalled()
+    expect(inputs[0]).toEqual(["\x1b[<0;6;1M", "\x1b[<0;6;1m"])
+
+    await act(async () => mouse.click(x, y, undefined, { modifiers: { alt: true } }))
+    expect(open.mock.calls.map(([url]) => url.href)).toEqual(["https://example.test/help"])
+    expect(inputs[0]).toHaveLength(2)
+
+    await act(async () => mouse.drag(x, y, x + 2, y, undefined, { modifiers: { alt: true } }))
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(inputs[0]).toHaveLength(2)
+  } finally {
+    open.mockRestore()
+  }
 })
 
 test("split confirmation can create a second pane and a third split is refused", async () => {
@@ -3369,9 +3433,9 @@ test("Remote connection keeps alias actions visible in a short layout", async ()
   await click("tutorial-settings-button")
   await arrow("down")
   await arrow("down")
+  await arrow("down")
   await key("enter")
-  await act(async () => Bun.sleep(20))
-  await tui?.renderOnce()
+  await waitForRenderable("configuration-terminal-remote-profile-remote-first")
 
   const frame = tui?.captureCharFrame() ?? ""
   expect(frame).toContain("remote-first")

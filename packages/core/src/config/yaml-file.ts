@@ -6,6 +6,12 @@ export type ConfigurationWarning = { file: string; message: string }
 export type ConfigurationData = Record<string, unknown>
 export type ConfigurationValidator<T> = (data: unknown) => T
 type KeyIdentity = (key: string, path: string[]) => string
+export type DocumentMigrationResult = {
+  changed: boolean
+  warnings?: string[]
+  preserveSource?: boolean
+}
+type DocumentMigration = (document: Document) => boolean | DocumentMigrationResult
 
 function isRecord(value: unknown): value is ConfigurationData {
   return Boolean(value && typeof value === "object" && !Array.isArray(value))
@@ -53,16 +59,24 @@ function prepareDocument(
   source: string | null,
   defaults: ConfigurationData,
   keyIdentity: KeyIdentity,
+  migrate?: DocumentMigration,
 ) {
   const document: Document = parseDocument(source ?? "", { uniqueKeys: true })
   if (document.errors.length)
     throw new Error(document.errors.map((error) => error.message).join("; "))
   if (document.contents === null) document.contents = document.createNode({})
   if (!isMap(document.contents)) throw new Error("Configuration must be a YAML mapping")
+  const migration = migrate?.(document) ?? false
+  const migrated = typeof migration === "boolean" ? { changed: migration } : migration
   const current: unknown = document.toJS({ maxAliasCount: 100 })
   if (!isRecord(current)) throw new Error("Configuration must be a YAML mapping")
   const changed = addMissingDefaults(document, current, defaults, [], keyIdentity)
-  return { document, changed: changed || source === null }
+  return {
+    document,
+    changed: changed || migrated.changed || source === null,
+    warnings: migrated.warnings ?? [],
+    preserveSource: migrated.preserveSource ?? false,
+  }
 }
 
 /** Validate before writing: even conflicts introduced by a new default preserve the original. */
@@ -71,16 +85,21 @@ export function loadYamlFile<T>(
   defaults: ConfigurationData,
   validate: ConfigurationValidator<T>,
   keyIdentity: KeyIdentity = (key) => key,
+  migrate?: DocumentMigration,
 ): { value: T; warnings: ConfigurationWarning[] } {
   let source: string | null
   let document: Document
   let changed: boolean
+  let preserveSource: boolean
+  let migrationWarnings: string[]
   let value: T
   try {
     source = readSource(file)
-    const prepared = prepareDocument(source, defaults, keyIdentity)
+    const prepared = prepareDocument(source, defaults, keyIdentity, migrate)
     document = prepared.document
     changed = prepared.changed
+    preserveSource = prepared.preserveSource
+    migrationWarnings = prepared.warnings
     value = validate(document.toJS({ maxAliasCount: 100 }))
   } catch (error) {
     return {
@@ -88,8 +107,8 @@ export function loadYamlFile<T>(
       warnings: [{ file, message: error instanceof Error ? error.message : String(error) }],
     }
   }
-  const warnings: ConfigurationWarning[] = []
-  if (changed) {
+  const warnings: ConfigurationWarning[] = migrationWarnings.map((message) => ({ file, message }))
+  if (changed && !preserveSource) {
     try {
       atomicWriteFileSync(file, document.toString(), {
         expectedHash: source === null ? null : fileContentHash(source),

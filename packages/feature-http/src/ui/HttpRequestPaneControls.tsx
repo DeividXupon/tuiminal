@@ -1,9 +1,9 @@
 import { translateUi } from "@xupon/tuiminal-core/i18n/index"
-import { COLORS } from "@xupon/tuiminal-core/settings/theme"
+import { COLORS, LAYOUT } from "@xupon/tuiminal-core/settings/theme"
 import { DirectionalButton } from "@xupon/tuiminal-core/ui/DirectionalButton"
 import { InlineButton } from "@xupon/tuiminal-core/ui/InlineButton"
 import { HTTP_BODY_KINDS, nextHttpBodyKind } from "../model/body-kind-navigation"
-import type { HttpBodyKind } from "../model/types"
+import type { HttpBodyKind, HttpDocumentState } from "../model/types"
 import { HttpPaneTitle } from "./HttpPaneTitle"
 
 export function HttpBodyKindButtons({
@@ -74,5 +74,28 @@ export function RequestPaneTitle({
         style={{ fg: dirty ? COLORS.warning : COLORS.muted }}
       />
     </box>
+  )
+}
+
+export function requestEditorHint(document: HttpDocumentState) {
+  const form =
+    document.requestView === "auth" ||
+    (document.requestView === "more" && document.requestMoreView !== "preview")
+  return form
+    ? "[Enter] Editar · [Tab] Campos · [Esc] Voltar"
+    : "[Ctrl+Enter] Enviar · [Esc] Sair do editor"
+}
+
+export function bodyFilePath(document: HttpDocumentState) {
+  const body = document.request.body
+  return body.kind === "file" ? (body.filePath ?? "") : ""
+}
+
+export function showRequestEditorHint(document: HttpDocumentState, dense: boolean) {
+  return !(
+    LAYOUT.compact ||
+    dense ||
+    (document.requestView === "more" &&
+      ["options", "assertions", "chaining", "docs"].includes(document.requestMoreView))
   )
 }

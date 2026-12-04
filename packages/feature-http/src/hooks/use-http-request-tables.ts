@@ -368,5 +368,7 @@ export function useHttpRequestTables({
     ...navigation("multipart"),
     draft: draftFor("multipart") as HttpMultipartPart,
   })
-  return { handleKey, keyValueNavigation, multipartNavigation }
+  const fileShortcutActive =
+    focused && section === "multipart" && mode === "table" && row < rowsFor(section).length
+  return { handleKey, keyValueNavigation, multipartNavigation, fileShortcutActive }
 }

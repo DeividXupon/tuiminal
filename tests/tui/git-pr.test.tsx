@@ -1,5 +1,5 @@
 import "./setup"
-import { afterEach, expect, test } from "bun:test"
+import { afterEach, beforeEach, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -26,16 +26,15 @@ import {
   updateUiSettings,
 } from "../../packages/core/src/settings/theme"
 import { GIT_TUTORIAL_STEPS, GitViewer } from "../../packages/feature-git/src"
+import { getDefaultShortcuts, setToolShortcuts } from "../../packages/core/src/keyboard/bindings"
 import { GitCompareWorkspace } from "../../packages/feature-git/src/GitCompareWorkspace"
 import { GitBaseWorkspace } from "../../packages/feature-git/src/GitWorkspace"
 import { PullRequestsWorkspace } from "../../packages/feature-git/src/PullRequestsWorkspace"
 import { loadLocalGitTarget } from "../../packages/feature-git/src/services/local-target"
-import { GIT_LAUNCH_DIRECTORY } from "../../packages/feature-git/src/services/git"
 import {
-  loadGitDiffsConfig,
-  saveGitDiffsConfig,
-  updateGitDiffsTarget,
-} from "../../packages/feature-git/src/storage/local/config"
+  selectedLocalGitRoot,
+  setSelectedLocalGitRoot,
+} from "../../packages/feature-git/src/services/local-target-selection"
 import { SectionEditorModal } from "../../packages/feature-git/src/ui/pr/SectionEditorModal"
 
 function diffCodeCells(root: Renderable): CodeRenderable[] {
@@ -176,10 +175,13 @@ async function waitForMiniGraphAnchor(layout: LayoutMode) {
   )
 }
 
+beforeEach(() => setToolShortcuts("git", getDefaultShortcuts("git")))
+
 afterEach(() => {
   act(() => tui?.renderer.destroy())
   tui = undefined
   updateUiSettings(initialSettings)
+  setToolShortcuts("git", getDefaultShortcuts("git"))
   if (initialDemoMode === undefined) delete process.env.TUIMINAL_GIT_PR_DEMO
   else process.env.TUIMINAL_GIT_PR_DEMO = initialDemoMode
   if (initialOnlyTab === undefined) delete process.env.TUIMINAL_ONLY_TAB
@@ -463,6 +465,7 @@ test("Git tutorial renders the two-column diff while explaining [V]", async () =
   })
   await waitForRenderable("tutorial-git-layout-split-preview")
   await waitForText("2 colunas")
+  await waitForText("return oldTutorial")
 
   const frame = tui.captureCharFrame()
   expect(frame).toContain("[V]")
@@ -1268,7 +1271,7 @@ test("Diffs renders a single-child folder chain as separate lines and one naviga
 
 test("Diffs toggles into the local branch comparison selector", async () => {
   const repository = mkdtempSync(join(tmpdir(), "tuiminal-compare-toggle-tui-"))
-  const previousConfig = loadGitDiffsConfig().config
+  const previousRoot = selectedLocalGitRoot()
   try {
     execFileSync("git", ["init", "--quiet", "--initial-branch=compare-fixture", repository])
     execFileSync("git", [
@@ -1284,12 +1287,12 @@ test("Diffs toggles into the local branch comparison selector", async () => {
       "-m",
       "comparison fixture",
     ])
-    updateGitDiffsTarget({ scope: GIT_LAUNCH_DIRECTORY, repositoryRoot: repository })
+    setSelectedLocalGitRoot(repository)
     updateUiSettings({ layout: "compact", language: "pt-BR" })
     tui = await testRender(<GitViewer active />, { width: 140, height: 32 })
     await waitForText("compare-fixture")
 
-    expect(tui.captureCharFrame()).toContain("[1]  [C] DIFFS")
+    expect(tui.captureCharFrame()).toContain("[1] [C] DIFFS")
     await key("c")
     await waitForText("BRANCH COMPARADA")
     await waitForText(basename(repository))
@@ -1321,12 +1324,13 @@ test("Diffs toggles into the local branch comparison selector", async () => {
   } finally {
     act(() => tui?.renderer.destroy())
     tui = undefined
-    saveGitDiffsConfig(previousConfig)
+    setSelectedLocalGitRoot(previousRoot)
     rmSync(repository, { recursive: true, force: true })
   }
 })
 
 test("branch comparison selects two refs and renders their diff without checkout", async () => {
+  setToolShortcuts("git", getDefaultShortcuts("git"))
   updateUiSettings({ layout: "compact", language: "pt-BR" })
   const repository = mkdtempSync(join(tmpdir(), "tuiminal-compare-tui-"))
   execFileSync("git", ["init", "--quiet", "--initial-branch=main", repository])
@@ -1432,7 +1436,10 @@ test("branch comparison selects two refs and renders their diff without checkout
     expect(tui.renderer.currentFocusedRenderable?.id).toBe("git-compare-diff")
     const compareOffset = compareCode.scrollX
     act(() => tui?.mockInput.pressArrow("left", { shift: true }))
-    await tui.renderOnce()
+    for (let attempt = 0; attempt < 50 && compareCode.scrollX >= compareOffset; attempt++) {
+      await act(async () => Bun.sleep(10))
+      await tui.renderOnce()
+    }
     expect(compareCode.scrollX).toBeLessThan(compareOffset)
     expect(tui.renderer.currentFocusedRenderable?.id).toBe("git-compare-diff")
     await key("h")
@@ -1473,6 +1480,14 @@ test("branch comparison selects two refs and renders their diff without checkout
     expect(narrowFrame).toContain("[Tab/H/L] Painel")
     expect(narrowFrame).toContain("[C/Esc] Diffs")
     expect((await loadLocalGitTarget(repository)).branch).toBe("feature")
+    const listeners = tui.renderer.keyInput.listenerCount("keypress")
+    for (let cycle = 0; cycle < 2; cycle++) {
+      await key("b")
+      await waitForFocusedId("git-compare-branch-list")
+      await key("escape")
+      expect(tui.renderer.root.findDescendantById("git-compare-branch-picker")).toBeUndefined()
+      expect(tui.renderer.keyInput.listenerCount("keypress")).toBe(listeners)
+    }
   } finally {
     act(() => tui?.renderer.destroy())
     tui = undefined
@@ -1480,7 +1495,7 @@ test("branch comparison selects two refs and renders their diff without checkout
   }
 })
 
-test("narrow PR view moves between list and preview with Vim keys", async () => {
+test("narrow PR view keeps both panels while Vim keys change focus and tabs", async () => {
   process.env.TUIMINAL_GIT_PR_DEMO = "1"
   updateUiSettings({ layout: "compact", language: "pt-BR" })
   tui = await testRender(<GitViewer active />, { width: 64, height: 18 })
@@ -1488,20 +1503,27 @@ test("narrow PR view moves between list and preview with Vim keys", async () => 
   await key("2")
 
   expect(tui.captureCharFrame()).toContain("equipe/api #142")
-  expect(tui.captureCharFrame()).not.toContain("ABERTO · main")
+  expect(tui.captureCharFrame()).toContain("ABERTO · main")
+  const listPanel = await waitForRenderable("git-pr-list-panel")
+  const previewPanel = await waitForRenderable("git-pr-preview-panel")
+  expect(previewPanel.screenY).toBeGreaterThanOrEqual(listPanel.screenY + listPanel.height)
   await key("l")
   expect(tui.captureCharFrame()).toContain("equipe/api #142")
   expect(tui.captureCharFrame()).toContain("ABERTO · main")
   await key("v")
+  await key("j")
   expect(tui.captureCharFrame()).toContain("GitHub Actions")
   await key("v")
-  expect(tui.captureCharFrame()).toContain("Comentário fictício")
+  await waitForText("Comentário fictício")
   await key("v")
+  await waitForText("copiar SHA")
   expect(tui.captureCharFrame()).toContain("9ab13cd90e")
   await key("v")
-  expect(tui.captureCharFrame()).toContain("PullRequestsWorkspace.tsx")
+  await waitForText("PullRequestsWorkspace.tsx")
   await key("h")
   expect(tui.captureCharFrame()).toContain("equipe/api #142")
+  expect(tui.renderer.root.findDescendantById("git-pr-list-panel")).toBe(listPanel)
+  expect(tui.renderer.root.findDescendantById("git-pr-preview-panel")).toBe(previewPanel)
 })
 
 test("medium PR view stacks the list and preview without hiding either", async () => {

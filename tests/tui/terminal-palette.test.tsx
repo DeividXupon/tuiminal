@@ -8,13 +8,14 @@ import {
 } from "@opentui/core"
 import { useRenderer } from "@opentui/react"
 import { testRender } from "@opentui/react/test-utils"
-import { act, type ReactNode, useLayoutEffect } from "react"
+import { act, type ReactNode, useLayoutEffect, useState } from "react"
+import { displayWidth } from "../../packages/core/src/i18n/index"
 import { COLORS } from "../../packages/core/src/settings/theme"
 import { useTerminalPalette } from "../../packages/feature-terminal/src/hooks/use-terminal-palette"
 import type { TerminalSession } from "../../packages/feature-terminal/src/model/sessions"
 import { TermAgentsPane } from "../../packages/feature-terminal/src/ui/TermAgentsPane"
 
-test("embedded terminal loads and updates host colors without changing RGB output", async () => {
+test("metadata gaps use the agent color while tags and terminal keep their backgrounds", async () => {
   const initialColors = {
     palette: [null, "#876543"],
     defaultForeground: "#fefefe",
@@ -48,7 +49,16 @@ test("embedded terminal loads and updates host colors without changing RGB outpu
     pid: 1,
     exitCode: null,
     startedAt: 1,
-    agent: null,
+    agent: { key: "codex-test", label: "Codex", profile: "codex", state: "idle", activity: null },
+    agentIntegration: { providerId: "codex", transport: "app-server" },
+    agentLaunch: {
+      providerId: "codex",
+      transport: "app-server",
+      remote: {
+        profile: { id: "test", name: "Test", host: "synthetic-host" },
+        workingDirectory: "/synthetic/app",
+      },
+    },
     kind: "shell",
     label: "test",
     shortLabel: "TTY",
@@ -57,15 +67,27 @@ test("embedded terminal loads and updates host colors without changing RGB outpu
     accent: "#ffffff",
   }
   let terminal: EmbeddedTerminalRenderable | undefined
+  let setAgentColor: (color: string) => void = () => {}
   function PalettePane() {
-    const paletteSequence = useTerminalPalette()
+    const palette = useTerminalPalette()
+    const [agentColor, changeAgentColor] = useState<string>()
+    setAgentColor = changeAgentColor
     return (
       <TermAgentsPane
-        session={session}
+        session={agentColor ? { ...session, agentColor } : session}
         active
         visible
         appearanceKey="test"
-        paletteSequence={paletteSequence}
+        paletteSequence={palette.sequence}
+        terminalBackground={palette.backgroundColor}
+        context={{
+          directory: "/synthetic/app",
+          projectName: "app",
+          branch: "main",
+          state: "dirty",
+          changes: { additions: 8, deletions: 3, partial: false },
+        }}
+        syncStatus={{ kind: "synced", localPath: "/synthetic/local" }}
         layout={{
           top: 0,
           left: 0,
@@ -80,6 +102,7 @@ test("embedded terminal loads and updates host colors without changing RGB outpu
         }}
         onGone={() => {}}
         onInput={() => {}}
+        onSendFiles={() => {}}
         onResize={() => {}}
       />
     )
@@ -88,8 +111,30 @@ test("embedded terminal loads and updates host colors without changing RGB outpu
     <HostPalette>
       <PalettePane />
     </HostPalette>,
-    { width: 12, height: 3 },
+    { width: 140, height: 4 },
   )
+  const expectMetadataBackground = (background: string) => {
+    const spans = tui.captureSpans().lines[0]?.spans ?? []
+    const gap = spans.find((span) => !span.text.trim() && span.text.length > 4)
+    expect(gap?.bg.toInts()).toEqual(RGBA.fromHex(background).toInts())
+    expect(spans.find((span) => span.text.includes("Remoto"))?.bg.toInts()).toEqual(
+      RGBA.fromHex(COLORS.databaseSelectionBg).toInts(),
+    )
+    for (const label of ["app", "main", "+8", "-3", "Enviar arquivos", "Sincronizado"])
+      expect(spans.find((span) => span.text.includes(label))?.bg.toInts()).toEqual(
+        RGBA.fromHex(COLORS.panelRaised).toInts(),
+      )
+    for (const kind of ["directory", "branch", "state", "upload", "sync"]) {
+      const tag = tui.renderer.root.findDescendantById(`terminal-context-${kind}-test`)
+      if (!tag) throw new Error(`Missing ${kind} tag`)
+      let column = 0
+      const gapBefore = spans.find((span) => {
+        column += displayWidth(span.text)
+        return column > tag.screenX - 1
+      })
+      expect(gapBefore?.bg.toInts()).toEqual(RGBA.fromHex(background).toInts())
+    }
+  }
   try {
     await act(async () => {
       paletteResult.resolve(initialColors)
@@ -104,9 +149,10 @@ test("embedded terminal loads and updates host colors without changing RGB outpu
     expect(
       tui
         .captureSpans()
-        .lines[0]?.spans.find((span) => span.text.includes("R"))
+        .lines[current.screenY]?.spans.find((span) => span.text.includes("R"))
         ?.fg.toInts(),
     ).toEqual(RGBA.fromHex("#876543").toInts())
+    expectMetadataBackground("#101112")
 
     const colors = {
       palette: [null, "#123456"],
@@ -117,15 +163,34 @@ test("embedded terminal loads and updates host colors without changing RGB outpu
     act(() => tui.renderer.emit(CliRenderEvents.PALETTE, colors))
     await tui.renderOnce()
 
-    const spans = tui.captureSpans().lines[0]?.spans ?? []
+    const spans = tui.captureSpans().lines[current.screenY]?.spans ?? []
     const colorOf = (letter: string) => spans.find((span) => span.text.includes(letter))
     expect(colorOf("R")?.fg.toInts()).toEqual(RGBA.fromHex("#123456").toInts())
     expect(colorOf("I")?.fg.toInts()).toEqual(RGBA.fromHex("#123456").toInts())
     expect(colorOf("T")?.fg.toInts()).toEqual(RGBA.fromInts(9, 8, 7).toInts())
     expect(colorOf("D")?.fg.toInts()).toEqual(RGBA.fromHex("#abcdef").toInts())
     expect(colorOf("D")?.bg.toInts()).toEqual(RGBA.fromHex("#202122").toInts())
+    expectMetadataBackground("#202122")
+    await act(async () => setAgentColor("#F3C300"))
+    await tui.renderOnce()
+    expectMetadataBackground("#F3C300")
+    await act(async () => setAgentColor("#875692"))
+    await tui.renderOnce()
+    expectMetadataBackground("#875692")
+    act(() => tui.renderer.emit(CliRenderEvents.PALETTE, { ...colors, defaultBackground: null }))
+    await tui.renderOnce()
+    expectMetadataBackground("#875692")
+    expect(
+      tui
+        .captureSpans()
+        .lines[current.screenY]?.spans.find((span) => span.text.includes("D"))
+        ?.bg.toInts(),
+    ).toEqual(RGBA.fromHex("#202122").toInts())
+    expect(terminal).toBe(current)
+    expect(tui.renderer.listenerCount(CliRenderEvents.PALETTE)).toBe(1)
   } finally {
     act(() => tui.renderer.destroy())
+    expect(tui.renderer.listenerCount(CliRenderEvents.PALETTE)).toBe(0)
   }
 })
 

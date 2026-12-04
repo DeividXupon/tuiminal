@@ -27,6 +27,7 @@ import {
 } from "./opencode-hydration"
 import { applyOpenCodeLiveEvent } from "./opencode-live-event"
 import type { OpenCodeServerProtocol } from "./opencode-protocol"
+import { OpenCodeSpeechObserver } from "./opencode-speech-observer"
 import { openCodeTaskTitle } from "./opencode-task-title"
 
 export { fetchOpenCodeJson, listOpenCodeSessions } from "./opencode-hydration"
@@ -43,8 +44,11 @@ function eventNeedsHydration(type: unknown) {
 }
 
 type ObservedOpenCodeSession = OpenCodeHydration & {
+  speech: OpenCodeSpeechObserver
   diffs: Map<string, readonly AgentMessageFileChange[]>
   toolActivities: Map<string, OpenCodeActivity>
+  pendingInputs: Set<string>
+  eventRevision: number
   /** Prevents a lagging /active snapshot from reopening a settled execution. */
   settled: boolean
 }
@@ -101,7 +105,12 @@ export class OpenCodeObserver {
     )
     if (!response.ok || !response.body)
       throw new Error("Não foi possível observar os eventos públicos do OpenCode.")
-    void this.consume(response.body).catch((error: unknown) => this.reportError(error))
+    this.events.onConnectionState?.(true)
+    void this.consume(response.body)
+      .catch((error: unknown) => this.reportError(error))
+      .finally(() => {
+        if (!this.controller.signal.aborted) this.events.onConnectionState?.(false)
+      })
   }
 
   private async consume(stream: ReadableStream<Uint8Array>) {
@@ -150,9 +159,11 @@ export class OpenCodeObserver {
     const matched = this.matchEventSession(value, event?.type)
     if (!matched) return
     const { sessionId, observed } = matched
+    observed.eventRevision += 1
     const title = openCodeEventTitle(value)
     if (title) observed.session = { ...observed.session, title }
     applyOpenCodeLiveEvent(observed, value, event?.type)
+    observed.speech.observe(value, this.events)
     this.publish(observed)
     if (event?.type === "session.error" && sessionId === this.activeSessionId)
       this.events.onTaskFailed?.()
@@ -184,6 +195,7 @@ export class OpenCodeObserver {
     if (!observed) {
       if (this.sessions.size >= this.maximumSessions) return
       observed = {
+        speech: new OpenCodeSpeechObserver(session.id),
         session,
         state: "idle",
         activity: null,
@@ -191,6 +203,8 @@ export class OpenCodeObserver {
         waitingOnApproval: false,
         diffs: new Map(),
         toolActivities: new Map(),
+        pendingInputs: new Set(),
+        eventRevision: 0,
         settled: false,
       }
       this.sessions.set(session.id, observed)
@@ -241,8 +255,9 @@ export class OpenCodeObserver {
     const observed = this.sessions.get(sessionId)
     if (!observed) return false
     this.activeSessionId = sessionId
-    if (this.protocol === "v2") this.events.onActiveSessionChanged?.(sessionId)
+    this.events.onActiveSessionChanged?.(sessionId)
     this.publish(observed, false, true)
+    this.scheduleHydration(sessionId, 0)
     return true
   }
 
@@ -296,6 +311,7 @@ export class OpenCodeObserver {
   private async hydrate(sessionId: string) {
     const observed = this.sessions.get(sessionId)
     if (!observed || this.controller.signal.aborted) return
+    const eventRevision = observed.eventRevision
     try {
       const [sessionValue, statusValue, messages] = await Promise.all([
         fetchOpenCodeJson(
@@ -324,23 +340,27 @@ export class OpenCodeObserver {
         ).catch(() => null),
       ])
       const session = parseOpenCodeSession(sessionValue) ?? observed.session
-      if (!this.sessions.has(sessionId)) return
-      const observedState = openCodeStatusState(statusValue, sessionId)
-      observed.session = session
-      if (messages) {
-        const diffs = await openCodeMessageDiffs(
-          this.baseUrl,
-          this.directory,
-          sessionId,
-          messages,
-          this.controller.signal,
-          this.protocol,
-          observed.diffs,
-          this.authorization,
-        )
-        observed.diffs.clear()
-        for (const [messageId, changes] of diffs) observed.diffs.set(messageId, changes)
+      const diffs = messages
+        ? await openCodeMessageDiffs(
+            this.baseUrl,
+            this.directory,
+            sessionId,
+            messages,
+            this.controller.signal,
+            this.protocol,
+            observed.diffs,
+            this.authorization,
+          )
+        : null
+      if (this.controller.signal.aborted || this.sessions.get(sessionId) !== observed) return
+      // The status is sampled before the other requests finish. Live events can overtake it.
+      const fresh = observed.eventRevision === eventRevision
+      const observedState = fresh ? openCodeStatusState(statusValue, sessionId) : null
+      if (fresh) observed.session = session
+      if (messages && diffs) {
+        observed.diffs = diffs
         observed.messages = openCodeMessageHistory(messages, observed.state, diffs)
+        observed.speech.hydrate(observed.messages, this.events)
       }
       if (observedState && !(observed.settled && observedState === "working"))
         observed.state = hydratedOpenCodeState(
@@ -349,6 +369,7 @@ export class OpenCodeObserver {
           observed.waitingOnApproval,
           observed.messages.at(-1)?.status,
         )
+      if (observedState === "idle") observed.settled = false
       if (observed.state !== "working") observed.activity = null
       this.publish(observed, true)
     } catch (error) {

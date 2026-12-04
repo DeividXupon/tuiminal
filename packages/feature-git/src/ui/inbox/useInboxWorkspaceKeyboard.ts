@@ -61,6 +61,7 @@ function previewPageDelta(focus: "list" | "preview", key: Parameters<typeof inbo
 
 export function useInboxWorkspaceKeyboard({
   active,
+  shortcutContext,
   blocked,
   focus,
   itemCount,
@@ -78,6 +79,7 @@ export function useInboxWorkspaceKeyboard({
   onOpenPalette,
 }: {
   active: boolean
+  shortcutContext: string
   blocked: boolean
   focus: "list" | "preview"
   itemCount: number
@@ -98,42 +100,45 @@ export function useInboxWorkspaceKeyboard({
     if (focus === "preview") onScroll(delta)
     else if (itemCount) onMove(delta)
   }
-  useKeyboard((key) => {
-    if (!active || blocked) return
-    if (isActionPaletteKey(key)) {
+  useKeyboard(
+    (key) => {
+      if (!active || blocked) return
+      if (isActionPaletteKey(key)) {
+        key.preventDefault()
+        onOpenPalette()
+        return
+      }
+      if (focus === "preview" && onPreviewKey(key)) {
+        key.preventDefault()
+        return
+      }
+      const pageDelta = previewPageDelta(focus, key)
+      if (pageDelta) {
+        key.preventDefault()
+        onScroll(pageDelta)
+        return
+      }
+      if (key.name === "escape" && focus !== "preview") return
+      const callbacks: Readonly<Record<InboxKeyAction, () => void>> = {
+        next: () => move(1),
+        previous: () => move(-1),
+        list: () => onFocus("list"),
+        preview: () => itemCount && onFocus("preview"),
+        "previous-section": () => onSection(-1),
+        "next-section": () => onSection(1),
+        refresh: onRefresh,
+        open: onOpen,
+        read: onRead,
+        save: onSave,
+        done: onDone,
+        unsubscribe: onUnsubscribe,
+      }
+      const action = inboxKeyAction(key)
+      if (!action) return
       key.preventDefault()
-      onOpenPalette()
-      return
-    }
-    if (focus === "preview" && onPreviewKey(key)) {
-      key.preventDefault()
-      return
-    }
-    const pageDelta = previewPageDelta(focus, key)
-    if (pageDelta) {
-      key.preventDefault()
-      onScroll(pageDelta)
-      return
-    }
-    if (key.name === "escape" && focus !== "preview") return
-    const callbacks: Readonly<Record<InboxKeyAction, () => void>> = {
-      next: () => move(1),
-      previous: () => move(-1),
-      list: () => onFocus("list"),
-      preview: () => itemCount && onFocus("preview"),
-      "previous-section": () => onSection(-1),
-      "next-section": () => onSection(1),
-      refresh: onRefresh,
-      open: onOpen,
-      read: onRead,
-      save: onSave,
-      done: onDone,
-      unsubscribe: onUnsubscribe,
-    }
-    const action = inboxKeyAction(key)
-    if (!action) return
-    key.preventDefault()
-    if (key.name === "escape") key.stopPropagation()
-    callbacks[action]()
-  })
+      if (key.name === "escape") key.stopPropagation()
+      callbacks[action]()
+    },
+    { context: shortcutContext },
+  )
 }

@@ -6,7 +6,7 @@ import {
   type TmuxScreen,
 } from "../rendering/tmux-screen"
 import type { TermAgentsExit, TermAgentsProcessHandle, startTermAgentsProcess } from "./terminal"
-import { registerTerminalResource } from "./terminal-resources"
+import { registerTerminalSessionResource } from "./terminal-resources"
 import { runTmux } from "./tmux-command"
 import { sendTmuxInput } from "./tmux-input"
 import { TmuxMirrorRefresh } from "./tmux-mirror-refresh"
@@ -15,6 +15,27 @@ import { readTmuxPaneWorkingDirectory } from "./tmux-pane-context"
 import { TerminalRetirementError } from "./terminal-lifecycle"
 
 type Options = Parameters<typeof startTermAgentsProcess>[1]
+
+export class TmuxPaneClosedError extends Error {
+  constructor(cause: unknown) {
+    super("O painel tmux foi fechado.", { cause })
+  }
+}
+
+async function tmuxPaneClosed(target: TmuxPaneTarget, signal: AbortSignal) {
+  try {
+    const panes = await runTmux(
+      ["-S", target.socket, "list-panes", "-a", "-F", "#{pane_id}"],
+      signal,
+    )
+    return !panes.trim().split("\n").includes(target.paneId)
+  } catch (error) {
+    // Closing the last pane can leave an empty server or remove the server socket.
+    return /^no (?:current target|sessions)$|^no server running on |^error connecting to .+ \(No such file or directory\)$/im.test(
+      String(error),
+    )
+  }
+}
 
 export async function startTmuxPaneMirror(
   target: TmuxPaneTarget,
@@ -44,12 +65,13 @@ export async function startTmuxPaneMirror(
       controller.signal,
     )
   }
-  // Never create a replacement shell: a missing pane makes this launch fail.
-  let captured = await read()
-  let screen = parseTmuxScreen(captured)
+  let captured: string
+  let screen: TmuxScreen
   let columns = Math.max(1, options.columns ?? 80)
   let rows = Math.max(1, options.rows ?? 24)
   try {
+    captured = await read()
+    screen = parseTmuxScreen(captured)
     if (!screen.dead) {
       sizing = await fitTmuxMirror(target, columns, rows)
       captured = await read()
@@ -61,6 +83,7 @@ export async function startTmuxPaneMirror(
     } catch (cleanup) {
       throw new TerminalRetirementError(new AggregateError([error, cleanup]), sizing!.stop)
     }
+    if (await tmuxPaneClosed(target, controller.signal)) throw new TmuxPaneClosedError(error)
     throw error
   }
   let previous: TmuxScreen | undefined
@@ -69,6 +92,7 @@ export async function startTmuxPaneMirror(
   let writing = Promise.resolve()
   let resizing = Promise.resolve()
   let stopping: Promise<void> | undefined
+  let checkingFailure = false
   let release = () => {}
   const paint = () => {
     if (closed) return
@@ -92,6 +116,24 @@ export async function startTmuxPaneMirror(
       })
     return stopping
   }
+  const finishAfterFailure = async () => {
+    if (closed || checkingFailure) return
+    checkingFailure = true
+    const paneClosed = await tmuxPaneClosed(target, controller.signal)
+    if (closed) return
+    await finish(
+      paneClosed
+        ? { code: null, signal: null, stopped: false, tmuxPaneClosed: true }
+        : { code: 1, signal: null, stopped: false },
+    )
+  }
+  const finishDeadPane = () =>
+    finish({
+      code: screen.code,
+      signal: null,
+      stopped: false,
+      ...(target.ownedByTuiminal ? {} : { tmuxPaneClosed: true }),
+    })
   const refresh = new TmuxMirrorRefresh(
     async () => {
       const next = await read()
@@ -105,13 +147,11 @@ export async function startTmuxPaneMirror(
       paint()
       captured = next
       failures = 0
-      if (screen.dead)
-        void finish({ code: screen.code, signal: null, stopped: false }).catch(() => {})
+      if (screen.dead) void finishDeadPane().catch(() => {})
       return true
     },
     () => {
-      if (!closed && ++failures >= 3)
-        void finish({ code: 1, signal: null, stopped: false }).catch(() => {})
+      if (++failures >= 3) void finishAfterFailure().catch(() => {})
     },
   )
   const handle: TermAgentsProcessHandle = {
@@ -136,7 +176,7 @@ export async function startTmuxPaneMirror(
         })
         .catch(() => {
           // Input is never retried: a timeout may have delivered it already.
-          if (!closed) void finish({ code: 1, signal: null, stopped: false }).catch(() => {})
+          void finishAfterFailure().catch(() => {})
         })
     },
     resize(width, height) {
@@ -151,12 +191,12 @@ export async function startTmuxPaneMirror(
       resizing = (sizing?.resize(columns, rows) ?? Promise.resolve())
         .then(() => refresh.request())
         .catch(() => {
-          if (!closed) void finish({ code: 1, signal: null, stopped: false }).catch(() => {})
+          void finishAfterFailure().catch(() => {})
         })
     },
     stop: () => finish({ code: null, signal: null, stopped: true }),
   }
-  release = registerTerminalResource(handle)
+  release = registerTerminalSessionResource(handle)
   try {
     paint()
   } catch (error) {
@@ -167,7 +207,7 @@ export async function startTmuxPaneMirror(
     }
     throw error
   }
-  if (screen.dead) void finish({ code: screen.code, signal: null, stopped: false }).catch(() => {})
+  if (screen.dead) void finishDeadPane().catch(() => {})
   else refresh.start()
   return handle
 }

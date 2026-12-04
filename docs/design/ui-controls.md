@@ -403,7 +403,7 @@ creation dialogs; Runner's save and autostart trust dialogs;
 Database's connection, cell editor, write review, table search, batch export,
 favorites, and history dialogs; HTTP environment, import/export, collection runner,
 Postman, file actions, conflict, history comparison and approval dialogs; and CLI
-global settings and sensitive terms.
+global settings, sensitive terms, and application-exit confirmation.
 The shared surface intentionally does not
 standardize their content or keybindings. The Git creation dialog retains its
 feature-owned busy-state close guard, and its child picker uses a higher layer.
@@ -563,7 +563,7 @@ The Git tutorial mock dialogs expose step-specific target IDs and paint only a
 simulated state. They keep their own noninteractive dimmers: they are not live
 modal keyboard/focus owners, and do not justify tutorial-specific branches in
 `ModalSurface`. Feature uninstall is a content-height confirmation with its own
-semi-transparent overlay and synchronous keyboard guard; HTTP and unsaved-exit
+semi-transparent overlay and synchronous keyboard guard; HTTP contextual
 layers are positioned without this fixed centered dimmer. Do not force those
 different geometries or keyboard policies through the shared shell.
 

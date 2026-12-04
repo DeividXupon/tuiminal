@@ -11,6 +11,7 @@ import type { RunnerLogEntry, RunnerLogStreamFilter } from "../model/log"
 import type { logPreferencesReducer } from "../model/log-preferences"
 import type { RunnerFocusPane } from "../model/navigation"
 import type { RunnerNotice } from "../model/notice"
+import type { RunnerFlow, RunnerNodeStatus } from "../model/plan"
 import type { RunnerCommand } from "../model/types"
 import type { ProjectPickerMode, RunnerListMode, RunnerViewMode } from "../model/workspace"
 import type { RunnerStatusOption } from "../rendering/status-select"
@@ -55,6 +56,18 @@ export type RunnerCommandPanelProps = {
     overlay: (id: string) => React.ReactNode
     focusNode: React.ReactNode
   }
+  flowNavigation?:
+    | {
+        flows: RunnerFlow[]
+        states: Map<string, [string, RunnerNodeStatus][]>
+        selectedId: string | null
+        listRef: React.RefObject<SelectRenderable | null>
+        select: (id: string) => void
+        toggle: (flow: RunnerFlow) => void
+      }
+    | undefined
+  changeCategory?: ((mode: RunnerListMode) => void) | undefined
+  stopExecution?: ((id: string) => void) | undefined
 }
 export type RunnerLogPanelProps = {
   id?: string
@@ -99,6 +112,13 @@ export type RunnerLogPanelProps = {
   setSelectedExecutionId: React.Dispatch<React.SetStateAction<string | null>>
   focusLogPane: () => void
   projectExecutions: RunnerExecution[]
+  selectedCommand?: RunnerCommand | undefined
+  projectName?: string | undefined
+  previousExecution?: boolean | undefined
+  attempt?: number | undefined
+  selectedFlow?: RunnerFlow | undefined
+  flowStates?: [string, RunnerNodeStatus][] | undefined
+  commands?: RunnerCommand[] | undefined
 }
 export type RunnerFooterProps = {
   id?: string

@@ -13,6 +13,14 @@ function object(value: unknown): RecordValue | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as RecordValue) : null
 }
 
+export function codexResumeResult(message: unknown): RecordValue {
+  const response = object(message)
+  const result = object(response?.result)
+  if (response?.error || !result)
+    throw new Error("O Codex app-server não conseguiu consultar as sessões.")
+  return result
+}
+
 function cleanThreadText(value: unknown, limit: number) {
   if (typeof value !== "string") return ""
   return [
@@ -67,8 +75,9 @@ export function codexResumeThreads(
   remoteProfileId?: string,
   remoteProfileName?: string,
 ): CodexResumeThread[] {
-  const result = object(object(message)?.result)
-  if (!Array.isArray(result?.data)) return []
+  const result = codexResumeResult(message)
+  if (!Array.isArray(result.data))
+    throw new Error("O Codex app-server retornou uma lista de sessões inválida.")
   return result.data
     .flatMap((value): CodexResumeThread[] => {
       const thread = object(value)
@@ -114,7 +123,7 @@ export function codexResumeNextCursor(message: unknown) {
 
 export function resumeListFrame(
   id: string,
-  options: { cursor?: string | null; limit?: number } = {},
+  options: { cursor?: string | null; limit?: number; useStateDbOnly?: boolean } = {},
 ) {
   return JSON.stringify({
     id,
@@ -127,7 +136,10 @@ export function resumeListFrame(
       ),
       sortKey: "recency_at",
       sortDirection: "desc",
+      // Omission restricts the list to the currently configured model provider.
+      modelProviders: [],
       sourceKinds: ["cli", "vscode", "appServer"],
+      ...(options.useStateDbOnly === undefined ? {} : { useStateDbOnly: options.useStateDbOnly }),
     },
   })
 }

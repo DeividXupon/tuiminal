@@ -383,11 +383,8 @@ describe("Pull request session coordination", () => {
     const root = temporaryDirectory
     const configPath = join(temporaryDirectory, "session-config.yaml")
     const config = structuredClone(DEFAULT_PULL_REQUEST_CONFIG)
-    config.profiles[root] = {
-      host: "github.com",
-      repositories: ["team/api", "team/web"],
-      sections: [{ id: "mine", title: "Mine", query: "is:open author:@me" }],
-    }
+    config.scope = { host: "github.com", repositories: ["team/api", "team/web"] }
+    config.sections = [{ id: "mine", title: "Mine", query: "is:open author:@me" }]
     savePullRequestConfig(config, configPath)
     const environment: Record<string, string> = { FAKE_GH_VIEWER: "first-viewer" }
     const session = new PullRequestSession({
@@ -416,11 +413,8 @@ describe("Pull request session coordination", () => {
     const root = temporaryDirectory
     const configPath = join(temporaryDirectory, "pagination-config.yaml")
     const config = structuredClone(DEFAULT_PULL_REQUEST_CONFIG)
-    config.profiles[root] = {
-      host: "github.com",
-      repositories: ["team/api"],
-      sections: [{ id: "mine", title: "Mine", query: "is:open" }],
-    }
+    config.scope = { host: "github.com", repositories: ["team/api"] }
+    config.sections = [{ id: "mine", title: "Mine", query: "is:open" }]
     savePullRequestConfig(config, configPath)
     const session = new PullRequestSession({
       configPath,
@@ -458,14 +452,11 @@ describe("Pull request session coordination", () => {
     const root = temporaryDirectory
     const configPath = join(temporaryDirectory, "refresh-all-config.yaml")
     const config = structuredClone(DEFAULT_PULL_REQUEST_CONFIG)
-    config.profiles[root] = {
-      host: "github.com",
-      repositories: ["team/api"],
-      sections: [
-        { id: "mine", title: "Mine", query: "is:open author:@me" },
-        { id: "review", title: "Review", query: "is:open review-requested:@me" },
-      ],
-    }
+    config.scope = { host: "github.com", repositories: ["team/api"] }
+    config.sections = [
+      { id: "mine", title: "Mine", query: "is:open author:@me" },
+      { id: "review", title: "Review", query: "is:open review-requested:@me" },
+    ]
     savePullRequestConfig(config, configPath)
     const session = new PullRequestSession({
       configPath,

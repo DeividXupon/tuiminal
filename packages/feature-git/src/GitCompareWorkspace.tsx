@@ -1,4 +1,5 @@
 import { withShortcutContext } from "@xupon/tuiminal-core/keyboard/react"
+import { formatShortcutHints, shortcutLabel } from "@xupon/tuiminal-core/keyboard/bindings"
 import { useWorkspaceRepaint } from "@xupon/tuiminal-core/ui/workspace-repaint"
 import { useRenderer, useTerminalDimensions } from "@opentui/react"
 import { useConfiguredKeyboard as useKeyboard } from "@xupon/tuiminal-core/keyboard/react"
@@ -23,6 +24,21 @@ import { GitComparisonSelector } from "./ui/base/GitComparisonSelector"
 
 function nextDiffLayout(layout: DiffLayout): DiffLayout {
   return layout === "unified" ? "split" : layout === "split" ? "inline" : "unified"
+}
+
+function comparisonHints(content: string) {
+  const back = [
+    shortcutLabel("git", "workspace", "toggleCompare"),
+    shortcutLabel("git", "compare", "returnToDiffs"),
+  ]
+    .filter(Boolean)
+    .map((label) => label.slice(1, -1))
+  const placeholder = "\u0000comparison-navigation\u0000"
+  const translated = translateUi(content).replace("[C/Esc]", placeholder)
+  return formatShortcutHints("git", "compare", translated).replace(
+    placeholder,
+    back.length ? `[${[...new Set(back)].join("/")}]` : "",
+  )
 }
 
 function GitCompareWorkspaceShortcuts({
@@ -50,7 +66,7 @@ function GitCompareWorkspaceShortcuts({
   const [layout, setLayout] = useState<DiffLayout>("unified")
   useWorkspaceRepaint(JSON.stringify([layout, Boolean(comparison), loadingContext]))
   useNotificationFromValue(error, { source: "Git", kind: "error" })
-  useLocalConfigurationShortcut(active && !picker, onOpenLocalConfiguration)
+  useLocalConfigurationShortcut(active && !picker, onOpenLocalConfiguration, "compare")
 
   useEffect(() => {
     if (!active) return
@@ -195,7 +211,8 @@ function GitCompareWorkspaceShortcuts({
       ) : null}
       <ShortcutText
         id="git-compare-shortcut-footer"
-        content={translateUi(
+        shortcutMapping={false}
+        content={comparisonHints(
           selectionsComplete
             ? compactShortcuts
               ? "[Tab/H/L] Painel  [Shift+H/L] Lateral  [J/K] Vertical  [C/Esc] Diffs"

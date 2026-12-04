@@ -1,7 +1,7 @@
 import { dirname, join } from "node:path"
 import {
   getDefaultShortcuts,
-  normalizeShortcut,
+  getDefaultShortcutConfiguration,
   setToolShortcuts,
   type ShortcutBindings,
   validateShortcuts,
@@ -19,6 +19,7 @@ import {
 import type { TerminalMasterKey } from "../settings/terminal"
 import { type ConfigurationLocation, resolveConfigurationPath } from "./paths"
 import { type ConfigurationWarning, loadYamlFile } from "./yaml-file"
+import { migrateSharedShortcutDocument } from "./shared-shortcut-document"
 
 export { resolveConfigurationPath, type ConfigurationLocation } from "./paths"
 export type { ConfigurationWarning } from "./yaml-file"
@@ -66,18 +67,22 @@ export function loadYamlConfiguration(options: ConfigurationLocation = {}): Yaml
   for (const tool of TOOL_FILES) {
     const loaded = loadYamlFile(
       join(directory, `${tool}.yml`),
-      { shortcuts: getDefaultShortcuts(tool), ...(tool === "terminal" ? { masterKey: null } : {}) },
+      {
+        shortcuts: getDefaultShortcutConfiguration(tool),
+        ...(tool === "terminal" ? { masterKey: null } : {}),
+      },
       (value) => {
         const data = mapping(
           value,
           tool === "terminal" ? ["shortcuts", "masterKey"] : ["shortcuts"],
         )
         return {
-          shortcuts: validateShortcuts(tool, data.shortcuts),
+          shortcuts: validateShortcuts(tool, data.shortcuts, main.value.shortcuts),
           masterKey: tool === "terminal" ? validateConfiguredMasterKey(data.masterKey) : null,
         }
       },
-      (key, path) => (path.length === 2 && path[0] === "shortcuts" ? normalizeShortcut(key) : key),
+      undefined,
+      (document) => migrateSharedShortcutDocument(document, tool, main.value.shortcuts),
     )
     tools[tool] = loaded.value.shortcuts
     if (tool === "terminal") terminalMasterKey = loaded.value.masterKey

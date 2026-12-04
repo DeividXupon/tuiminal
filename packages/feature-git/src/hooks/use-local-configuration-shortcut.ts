@@ -1,11 +1,16 @@
 import { useRenderer } from "@opentui/react"
-import { useConfiguredKeyboard as useKeyboard } from "@xupon/tuiminal-core/keyboard/react"
+import { remapShortcutForFocus, useActiveKeyboard } from "@xupon/tuiminal-core/keyboard/react"
 import { focusedRenderableId, ownsKeyboardFocus } from "@xupon/tuiminal-core/keyboard/scope"
 import { gitKeyboardScope } from "../keyboard"
 
-export function useLocalConfigurationShortcut(active: boolean, onOpen?: (() => void) | undefined) {
+export function useLocalConfigurationShortcut(
+  active: boolean,
+  onOpen?: (() => void) | undefined,
+  context = "diffs",
+) {
   const renderer = useRenderer()
-  useKeyboard((key) => {
+  useActiveKeyboard((physical) => {
+    const key = remapShortcutForFocus("git", context, physical, renderer.currentFocusedRenderable)
     if (
       !active ||
       !onOpen ||
@@ -29,5 +34,5 @@ export function useLocalConfigurationShortcut(active: boolean, onOpen?: (() => v
     key.preventDefault()
     key.stopPropagation()
     onOpen()
-  })
+  }, active && Boolean(onOpen))
 }

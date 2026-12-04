@@ -1,11 +1,12 @@
-import { withShortcutContext } from "@xupon/tuiminal-core/keyboard/react"
+import { useShortcutKeyHandler, withShortcutContext } from "@xupon/tuiminal-core/keyboard/react"
+import { multipartTableKey } from "./request-table-shortcuts"
 import type { HttpOAuthContext } from "./HttpOAuth2Controls"
 import type { HttpChainingKeyRef } from "../hooks/use-http-chaining-navigation"
 import { HttpBoxSelection } from "./HttpBoxSelection"
 import { useWorkspaceRepaint } from "@xupon/tuiminal-core/ui/workspace-repaint"
 import type { InputRenderable, ScrollBoxRenderable, TextareaRenderable } from "@opentui/core"
 import { useRef, useState } from "react"
-import { COLORS, focusedPanelBorder, LAYOUT } from "@xupon/tuiminal-core/settings/theme"
+import { COLORS, focusedPanelBorder } from "@xupon/tuiminal-core/settings/theme"
 import { ShortcutText } from "@xupon/tuiminal-core/ui/ShortcutText"
 import type {
   HttpAuth,
@@ -33,34 +34,17 @@ import { HttpKeyValueEditor } from "./HttpKeyValueEditor"
 import { HttpMultipartEditor } from "./HttpMultipartEditor"
 import { HttpOpaqueRequestContent } from "./HttpOpaqueRequestContent"
 import { HttpRequestMoreEditor } from "./HttpRequestMoreEditor"
-import { HttpBodyKindButtons, RequestPaneTitle } from "./HttpRequestPaneControls"
+import {
+  HttpBodyKindButtons,
+  RequestPaneTitle,
+  requestEditorHint,
+  bodyFilePath,
+  showRequestEditorHint,
+} from "./HttpRequestPaneControls"
 import { HttpRequestViewTabs } from "./HttpRequestViewTabs"
 import { HttpBodyEditor } from "./HttpBodyEditor"
 import { HttpBodyFile } from "./HttpBodyFile"
 import { HttpRequestScripts } from "./HttpRequestScripts"
-
-function requestEditorHint(document: HttpDocumentState) {
-  const form =
-    document.requestView === "auth" ||
-    (document.requestView === "more" && document.requestMoreView !== "preview")
-  return form
-    ? "[Enter] Editar · [Tab] Campos · [Esc] Voltar"
-    : "[Ctrl+Enter] Enviar · [Esc] Sair do editor"
-}
-
-function bodyFilePath(document: HttpDocumentState) {
-  const body = document.request.body
-  return body.kind === "file" ? (body.filePath ?? "") : ""
-}
-
-function showRequestEditorHint(document: HttpDocumentState, dense: boolean) {
-  return !(
-    LAYOUT.compact ||
-    dense ||
-    (document.requestView === "more" &&
-      ["options", "assertions", "chaining", "docs"].includes(document.requestMoreView))
-  )
-}
 
 function HttpRequestPaneShortcuts({
   document,
@@ -139,6 +123,7 @@ function HttpRequestPaneShortcuts({
 }) {
   const [parameterSection, setParameterSection] = useState<HttpParameterSection>("query")
   const request = document.request
+  const mapRequestKey = useShortcutKeyHandler()
   const optionsKeyRef = useRef<HttpOptionsKeyRef["current"]>(null)
   const assertionsKeyRef = useRef<HttpAssertionsKeyRef["current"]>(null)
   const chainingKeyRef = useRef<HttpChainingKeyRef["current"]>(null)
@@ -169,8 +154,14 @@ function HttpRequestPaneShortcuts({
     },
   })
   if (visible && focused) {
-    requestTableKeyRef.current = (key) =>
-      consumeHttpRequestTableKey(key, (event) => {
+    requestTableKeyRef.current = (physicalKey) =>
+      consumeHttpRequestTableKey(physicalKey, () => {
+        const event = multipartTableKey(
+          physicalKey,
+          mapRequestKey(physicalKey),
+          tables.fileShortcutActive,
+        )
+        if (!event) return false
         if (document.requestView !== "more") return tables.handleKey(event)
         const handler = {
           options: optionsKeyRef.current,

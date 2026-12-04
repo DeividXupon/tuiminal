@@ -52,6 +52,7 @@ export function TerminalActionRow({
       onMouseDown={onSelect}
       style={{
         height: 2,
+        marginBottom: 1,
         flexShrink: 0,
         backgroundColor: active ? COLORS.panelRaised : backgroundColor,
       }}

@@ -32,6 +32,7 @@ const names: Record<string, string> = {
   "↵": "Enter",
   "⏎": "Enter",
   spc: "Space",
+  "␠": "Space",
   del: "Delete",
   pgup: "PageUp",
   pgdn: "PageDown",

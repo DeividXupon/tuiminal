@@ -9,6 +9,24 @@ const BOOTSTRAP = `const {parentPort} = require('worker_threads');
 globalThis.require = require;
 parentPort.once('message', ({__init_uvm}) => require('vm').runInThisContext(__init_uvm));`
 
+function hardenPostmanBootCode(code: string) {
+  // Postman Sandbox 6.9.0 embeds Faker 5.5.3 in its generated worker code.
+  // Restrict template lookups to the two own properties that identify a generator.
+  const lookup =
+    'if(void 0===e[l[0]])throw new Error("Invalid module: "+l[0]);' +
+    'if(void 0===e[l[0]][l[1]])throw new Error("Invalid method: "+l[0]+"."+l[1]);'
+  const safeLookup =
+    'if(l.length!==2||!Object.hasOwn(e,l[0])||e[l[0]]==null)throw new Error("Invalid module: "+l[0]);' +
+    'if(!Object.hasOwn(e[l[0]],l[1])||typeof e[l[0]][l[1]]!=="function")throw new Error("Invalid method: "+l[0]+"."+l[1]);'
+  const start = code.indexOf(lookup)
+  if (start < 0 || code.indexOf(lookup, start + lookup.length) >= 0) {
+    throw new Error("Unsupported Postman sandbox Faker template evaluator")
+  }
+  return code.replace(lookup, safeLookup)
+}
+
+let hardenedBootCode: string | undefined
+
 type Variable = { key: string; value: unknown; disabled?: boolean }
 export type ScriptScope = { values?: Variable[] }
 export type ScriptExecution = {
@@ -36,9 +54,11 @@ export async function executePostmanScript(
 ) {
   signal?.throwIfAborted()
   if (source.length > 50_000) throw new Error("HTTP script exceeds 50,000 characters")
-  const bootCode = await new Promise<string>((resolve, reject) =>
+  const sourceBootCode = await new Promise<string>((resolve, reject) =>
     bootcode((error, code) => (error ? reject(error) : resolve(code))),
   )
+  hardenedBootCode ??= hardenPostmanBootCode(sourceBootCode)
+  const bootCode = hardenedBootCode
   signal?.throwIfAborted()
   const worker = new Worker(BOOTSTRAP, { eval: true })
   const assertions: HttpAssertionResult[] = []

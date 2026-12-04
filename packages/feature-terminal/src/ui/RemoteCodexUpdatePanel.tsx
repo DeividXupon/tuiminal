@@ -1,10 +1,10 @@
-import {
-  withShortcutContext,
-  useConfiguredKeyboard as useKeyboard,
-} from "@xupon/tuiminal-core/keyboard/react"
 import type { BoxRenderable } from "@opentui/core"
 import { useRenderer } from "@opentui/react"
 import { translateUi } from "@xupon/tuiminal-core/i18n/index"
+import {
+  useConfiguredKeyboard as useKeyboard,
+  withShortcutContext,
+} from "@xupon/tuiminal-core/keyboard/react"
 import { focusedRenderableId } from "@xupon/tuiminal-core/keyboard/scope"
 import { COLORS } from "@xupon/tuiminal-core/settings/theme"
 import { InlineButton } from "@xupon/tuiminal-core/ui/InlineButton"
@@ -103,12 +103,24 @@ function RemoteCodexUpdatePanelContent({
       {serviceMismatch ? (
         <>
           <text
-            content={translateUi("Os CLIs já usam a mesma versão.")}
+            content={translateUi(
+              remote
+                ? "No terminal remoto, sem tarefas ativas ou na fila:"
+                : "Os CLIs já usam a mesma versão.",
+            )}
             style={{ flexShrink: 0, fg: COLORS.text }}
           />
+          {remote && (
+            <text
+              content="codex app-server daemon update --from-cli"
+              style={{ flexShrink: 0, fg: COLORS.text }}
+            />
+          )}
           <text
             content={translateUi(
-              "Reinicie o serviço remoto quando não houver sessões em uso e revalide.",
+              remote
+                ? "Atualiza e reinicia o serviço; pode interromper tarefas."
+                : "Atualize o serviço no terminal remoto e revalide.",
             )}
             style={{ flexShrink: 0, fg: COLORS.muted }}
           />

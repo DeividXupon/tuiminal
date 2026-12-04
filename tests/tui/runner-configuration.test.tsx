@@ -22,6 +22,7 @@ import { createShellRunnerCommand } from "../../packages/feature-runner/src/serv
 import {
   listSavedRunnerCommands,
   listRunnerFlows,
+  loadRunnerSession,
   RUNNER_SETTINGS_PATH,
   saveRunnerCommand,
   saveRunnerFlow,
@@ -509,7 +510,11 @@ test("Runner opens YAML directly by keyboard and mouse without executing on open
   tui = await testRender(<Runner active />, { width: 150, height: 38 })
   await settle(() => tui!.renderer.currentFocusedRenderable?.id === "runner-command-list")
   await key("e")
-  expect(tui.captureCharFrame()).toContain("Perfil ativo: Tutorial profile")
+  expect(
+    loadRunnerSession(process.env.TUIMINAL_WORKDIR!).environmentProfiles[
+      process.env.TUIMINAL_WORKDIR!
+    ],
+  ).toBe("guide")
   expect(tui.renderer.currentFocusedRenderable?.id).toBe("runner-command-list")
   expect(tui.renderer.root.findDescendantById("runner-config-editor")).toBeUndefined()
   await key("y", true)
@@ -541,7 +546,12 @@ test("Runner opens YAML directly by keyboard and mouse without executing on open
   await settle(() => tui!.renderer.currentFocusedRenderable?.id === "runner-config-list")
   await key("ESCAPE")
   await settle(() => tui!.renderer.currentFocusedRenderable?.id === "runner-command-list")
-  await click("runner-configuration")
+  await click("runner-action-palette-open")
+  await key("/")
+  await act(async () => tui!.mockInput.typeText("configuração"))
+  await key("ESCAPE")
+  await key("RETURN")
+  await settle(() => tui!.renderer.currentFocusedRenderable?.id === "runner-config-yaml")
   expect(tui.captureCharFrame()).toContain("EDITOR YAML DO RUNNER")
   expect(new Set(activeProcesses)).toEqual(owned)
 })

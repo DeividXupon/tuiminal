@@ -9,6 +9,7 @@ import {
   terminalContextTags,
   terminalContextTooltip,
 } from "../rendering/terminal-context"
+import { DEFAULT_TERMINAL_BACKGROUND } from "../rendering/terminal-palette"
 import { TerminalContextTagText } from "./TerminalContextTagText"
 import { TerminalInlineButton, TerminalShimmerText } from "./TerminalShortcut"
 
@@ -74,6 +75,7 @@ export function terminalSyncTagProgress(
 
 export function TerminalPaneMetadata({
   sessionId,
+  backgroundColor,
   context,
   sync,
   agentOrigin,
@@ -85,6 +87,7 @@ export function TerminalPaneMetadata({
   onSendFiles,
 }: {
   sessionId: string
+  backgroundColor?: string | undefined
   context?: TerminalRepositoryContext | undefined
   sync?: RemoteProjectSyncStatus | undefined
   agentOrigin?: TerminalAgentOrigin | undefined
@@ -99,6 +102,7 @@ export function TerminalPaneMetadata({
   return (
     <TerminalContextTags
       sessionId={sessionId}
+      backgroundColor={backgroundColor}
       context={context}
       sync={sync}
       agentOrigin={agentOrigin}
@@ -113,6 +117,7 @@ export function TerminalPaneMetadata({
 
 export function TerminalContextTags({
   sessionId,
+  backgroundColor = DEFAULT_TERMINAL_BACKGROUND,
   context,
   sync,
   agentOrigin,
@@ -123,6 +128,7 @@ export function TerminalContextTags({
   onSendFiles,
 }: {
   sessionId: string
+  backgroundColor?: string | undefined
   context?: TerminalRepositoryContext | undefined
   sync?: RemoteProjectSyncStatus | undefined
   agentOrigin?: TerminalAgentOrigin | undefined
@@ -184,6 +190,7 @@ export function TerminalContextTags({
         width: "100%",
         height: 1,
         flexShrink: 0,
+        backgroundColor,
         overflow: "visible",
         zIndex: 30,
       }}

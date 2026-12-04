@@ -1,4 +1,6 @@
-import { withShortcutContext } from "@xupon/tuiminal-core/keyboard/react"
+import { DEFAULT_PULL_REQUEST_CONFIG } from "./model/pr/config"
+import { pullRequestShortcutContext } from "./model/remote-shortcut-context"
+import { ShortcutScope, withShortcutContext } from "@xupon/tuiminal-core/keyboard/react"
 import { useWorkspaceRepaint } from "@xupon/tuiminal-core/ui/workspace-repaint"
 import { useRenderer, useTerminalDimensions } from "@opentui/react"
 import { translateUi } from "@xupon/tuiminal-core/i18n/index"
@@ -40,6 +42,7 @@ import {
   pullRequestKeyboardGuards,
   runPullRequestCommand,
 } from "./ui/pr/workspace-helpers"
+import { remoteDashboardPanes } from "./ui/shared/remote-preview-layout"
 import { useGitForegroundRefresh } from "./ui/shared/useGitForegroundRefresh"
 import { useGitHubCreation } from "./ui/shared/useGitHubCreation"
 import { useAutoPage } from "./ui/useAutoPagination"
@@ -149,9 +152,10 @@ function PullRequestsWorkspaceShortcuts({
     setNotice,
   })
   const layout = resolvePullRequestLayout(terminal.width, terminal.height)
-  useWorkspaceRepaint(JSON.stringify([layout, previewTab, Boolean(diffTarget), dashboard.status]))
-  // Focus replaces the painted pane only in the single-pane layout.
-  useWorkspaceRepaint(focus, layout === "single")
+  const previewSettings =
+    dashboard.status === "ready" ? dashboard.preview : DEFAULT_PULL_REQUEST_CONFIG.defaults.preview
+  const panes = remoteDashboardPanes(layout, terminal.width, previewSettings, focus)
+  useWorkspaceRepaint(JSON.stringify([panes, previewTab, Boolean(diffTarget), dashboard.status]))
   const modalOpen = configuration.modalOpen || pullRequestActions.modalOpen || creation.open
   const previewItemIndex = previewItemIndices[previewTab]
   const activityEntries = details.status === "ready" ? pullRequestActivity(details.details) : []
@@ -287,10 +291,6 @@ function PullRequestsWorkspaceShortcuts({
     onCommentReact: palette.reactToComment,
     onCommentReply: palette.replyToComment,
   })
-  const listWidth =
-    layout === "side-by-side" ? Math.max(48, Math.floor(terminal.width * 0.56)) : terminal.width
-  const previewWidth =
-    layout === "side-by-side" ? Math.max(36, terminal.width - listWidth - 3) : terminal.width
   if (diffTarget && selected && details.status === "ready") {
     return (
       <PrDiffView
@@ -303,18 +303,21 @@ function PullRequestsWorkspaceShortcuts({
     )
   }
   return (
-    <>
+    <ShortcutScope
+      tool="git"
+      context={pullRequestShortcutContext(focus, previewTab, activityEntries.length > 0)}
+      active={active}
+      rootId="git-pr-dashboard"
+    >
       <PullRequestDashboardView
         active={active}
         paginationActive={active && !modalOpen && !palette.open}
         dashboard={dashboard}
         presentation={presentation}
-        layout={layout}
+        panes={panes}
         focus={focus}
         selectedIndex={resolvedSelectedIndex}
         previewTab={previewTab}
-        listWidth={listWidth}
-        previewWidth={previewWidth}
         terminalWidth={terminal.width}
         details={details}
         previewScrollOffset={previewOffsets[previewTab]}
@@ -334,7 +337,7 @@ function PullRequestsWorkspaceShortcuts({
         onReplyComment={(comment) => pullRequestActions.openCommentAction("reply", comment)}
         onSelectRow={(index) => {
           selectRow(index)
-          setFocus("list")
+          setFocus(previewSettings.open ? "list" : "preview")
         }}
         onPreviewTab={(tab) => {
           setPreviewTab(tab)
@@ -368,7 +371,7 @@ function PullRequestsWorkspaceShortcuts({
       {palette.palette}
       {palette.boxFocusNode}
       {creation.modal}
-    </>
+    </ShortcutScope>
   )
 }
 

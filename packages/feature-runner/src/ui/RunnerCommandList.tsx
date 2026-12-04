@@ -10,8 +10,6 @@ export function RunnerCommandList({
   activeExecutions,
   selectedExecution,
   setSelectedExecutionId,
-  narrowRunner,
-  setNarrowPane,
   setFocusPane,
   commandPanelWidth,
   discoveryError,
@@ -21,6 +19,7 @@ export function RunnerCommandList({
   selectCommand,
   toggleCommand,
   commands,
+  stopExecution,
 }: Pick<
   RunnerCommandPanelProps,
   | "listMode"
@@ -40,6 +39,7 @@ export function RunnerCommandList({
   | "selectCommand"
   | "toggleCommand"
   | "commands"
+  | "stopExecution"
 >) {
   return (
     <>
@@ -50,7 +50,7 @@ export function RunnerCommandList({
             id="runner-process-list"
             options={processOptions}
             renderAfter={paintRunnerStatusRows}
-            keyBindings={[]}
+            keyBindings={[{ name: "space", action: "select-current" }]}
             selectedIndex={Math.max(
               0,
               activeExecutions.findIndex((execution) => execution.id === selectedExecution?.id),
@@ -62,8 +62,7 @@ export function RunnerCommandList({
             }}
             onSelect={(_index, option) => {
               if (typeof option?.value === "string") {
-                setSelectedExecutionId(option.value)
-                if (narrowRunner) setNarrowPane("log")
+                stopExecution?.(option.value)
               }
             }}
             onMouseDown={(event) => {
@@ -74,6 +73,7 @@ export function RunnerCommandList({
             }}
             onMouseScroll={(event) => handleSelectMouseScroll(event, processListRef.current)}
             showDescription={false}
+            showSelectionIndicator={false}
             showScrollIndicator
             wrapSelection
             style={{
@@ -117,11 +117,11 @@ export function RunnerCommandList({
             handleSelectMouseDown(event, commandListRef.current, {
               optionCount: commandOptions.length,
               showDescription: true,
-              activateOnClick: true,
             })
           }}
           onMouseScroll={(event) => handleSelectMouseScroll(event, commandListRef.current)}
           showDescription
+          showSelectionIndicator={false}
           showScrollIndicator
           wrapSelection
           style={{

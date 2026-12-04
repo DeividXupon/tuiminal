@@ -15,6 +15,11 @@ describe("contextual settings", () => {
     for (const context of ["global", "database", "git", "installer"] as const)
       expect(configurationSectionsForContext(context)).not.toContain("terminalSounds")
   })
+  test("speech settings are available only in Term Agents", () => {
+    expect(configurationSectionsForContext("terminal")).toContain("terminalTts")
+    for (const context of ["global", "database", "git", "installer"] as const)
+      expect(configurationSectionsForContext(context)).not.toContain("terminalTts")
+  })
   test("shows Database settings first only in the Database context", () => {
     expect(configurationSectionsForContext("database")).toEqual([
       "sensitive",

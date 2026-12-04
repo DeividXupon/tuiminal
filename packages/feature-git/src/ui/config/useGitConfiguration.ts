@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { translateUi } from "@xupon/tuiminal-core/i18n/index"
 import { unifiedRepositorySelection } from "../../model/git-configuration"
-import { issueProfileForRoot, type IssueProfile } from "../../model/issue/config"
+import { resolveIssueProfile, type IssueProfile } from "../../model/issue/config"
 import type { IssueSection } from "../../model/issue/types"
-import { pullRequestProfileForRoot, type PullRequestProfile } from "../../model/pr/config"
+import { resolvePullRequestProfile, type PullRequestProfile } from "../../model/pr/config"
 import type { PullRequestSection } from "../../model/pr/types"
-import { gitDiffsTargetForScope } from "../../model/local-target"
 import { resolveGitProjectContext, type GitProjectContext } from "../../services/git"
 import { detectGhCapabilities } from "../../services/github/auth"
 import { loadGitHubRepositoryCatalog } from "../../services/github/repository-catalog"
@@ -17,9 +16,12 @@ import {
   type LocalGitTarget,
 } from "../../services/local-target"
 import type { GhTransportOptions } from "../../services/github/transport"
-import { loadIssueConfig, updateIssueProfile } from "../../storage/issue/config"
-import { loadPullRequestConfig, updatePullRequestProfile } from "../../storage/pr/config"
-import { loadGitDiffsConfig, updateGitDiffsTarget } from "../../storage/local/config"
+import {
+  selectedLocalGitRoot,
+  setSelectedLocalGitRoot,
+} from "../../services/local-target-selection"
+import { loadIssueConfig, updateIssueConfig } from "../../storage/issue/config"
+import { loadPullRequestConfig, updatePullRequestConfig } from "../../storage/pr/config"
 import { loadGitBrowserConfig, saveGitBrowserConfig } from "../../storage/browser/config"
 import type { GitBrowser } from "../../model/browser"
 
@@ -78,27 +80,17 @@ async function loadInitialGitConfiguration(
   signal.throwIfAborted()
   const pullRequests = loadPullRequestConfig()
   const issues = loadIssueConfig()
-  const local = loadGitDiffsConfig()
   const browser = loadGitBrowserConfig()
   if (pullRequests.error || issues.error) {
     throw new Error(pullRequests.error ?? issues.error ?? "Invalid Git configuration")
   }
-  const fallbackLocalRoot = context.isRepository ? context.root : context.launchDirectory
-  const configuredLocalRoot = gitDiffsTargetForScope(local.config, context.root, fallbackLocalRoot)
-  let localTarget = await loadLocalGitTarget(configuredLocalRoot)
+  const localTarget = await loadLocalGitTarget(selectedLocalGitRoot() ?? context.root)
   signal.throwIfAborted()
-  let localProjectError = local.error ?? ""
-  if (!localTarget.isRepository && configuredLocalRoot !== fallbackLocalRoot) {
-    localTarget = await loadLocalGitTarget(fallbackLocalRoot)
-    localProjectError ||= translateUi(
-      "O projeto local salvo não está mais disponível; usando o projeto inicial.",
-    )
-  }
   const fallback = context.remote
-  const pullRequestProfile = pullRequestProfileForRoot(pullRequests.config, context.root, fallback)
-  const issueProfile = issueProfileForRoot(issues.config, context.root, fallback)
-  const pullRequestsExplicit = Boolean(pullRequests.config.profiles[context.root])
-  const issuesExplicit = Boolean(issues.config.profiles[context.root])
+  const pullRequestProfile = resolvePullRequestProfile(pullRequests.config, fallback)
+  const issueProfile = resolveIssueProfile(issues.config, fallback)
+  const pullRequestsExplicit = pullRequests.config.scope !== null
+  const issuesExplicit = issues.config.scope !== null
   const selection = unifiedRepositorySelection({
     pullRequests: pullRequestProfile.repositories,
     issues: issueProfile.repositories,
@@ -127,7 +119,7 @@ async function loadInitialGitConfiguration(
     localTarget,
     availableLocalProjects: localTarget.isRepository ? [localTarget] : [],
     localProjectsLoading: true,
-    localProjectError,
+    localProjectError: "",
     browser: browser.browser,
     browserError: browser.error ?? "",
   }
@@ -240,14 +232,14 @@ export function useGitConfiguration(
 
   const savePullRequestSections = (sections: PullRequestSection[]) => {
     if (state.status !== "ready") return false
-    const profile = { ...state.pullRequestProfile, sections }
     try {
-      updatePullRequestProfile({
-        root: state.context.root,
-        fallbackProfile: state.pullRequestProfile,
-        update: () => profile,
+      const saved = updatePullRequestConfig((config) => {
+        config.sections = sections
       })
-      setState({ ...state, pullRequestProfile: profile })
+      setState({
+        ...state,
+        pullRequestProfile: { ...state.pullRequestProfile, sections: saved.sections },
+      })
       setNotice(translateUi("Configuração Git salva."))
       onChanged("remote")
       return true
@@ -259,14 +251,11 @@ export function useGitConfiguration(
 
   const saveIssueSections = (sections: IssueSection[]) => {
     if (state.status !== "ready") return false
-    const profile = { ...state.issueProfile, sections }
     try {
-      updateIssueProfile({
-        root: state.context.root,
-        fallbackProfile: state.issueProfile,
-        update: () => profile,
+      const saved = updateIssueConfig((config) => {
+        config.sections = sections
       })
-      setState({ ...state, issueProfile: profile })
+      setState({ ...state, issueProfile: { ...state.issueProfile, sections: saved.sections } })
       setNotice(translateUi("Configuração Git salva."))
       onChanged("remote")
       return true
@@ -278,16 +267,13 @@ export function useGitConfiguration(
 
   const saveRepositories = (repositories: string[]) => {
     if (state.status !== "ready") return false
+    const scope = { host: state.host, repositories }
     try {
-      updatePullRequestProfile({
-        root: state.context.root,
-        fallbackProfile: state.pullRequestProfile,
-        update: (profile) => ({ ...profile, host: state.host, repositories }),
+      updatePullRequestConfig((config) => {
+        config.scope = scope
       })
-      updateIssueProfile({
-        root: state.context.root,
-        fallbackProfile: state.issueProfile,
-        update: (profile) => ({ ...profile, host: state.host, repositories }),
+      updateIssueConfig((config) => {
+        config.scope = scope
       })
       setState({
         ...state,
@@ -306,7 +292,7 @@ export function useGitConfiguration(
     }
   }
 
-  const saveLocalProject = async (root: string) => {
+  const selectLocalProject = async (root: string) => {
     if (state.status !== "ready") return false
     setNotice("")
     try {
@@ -314,7 +300,7 @@ export function useGitConfiguration(
       if (!target.isRepository) {
         throw new Error(translateUi("O projeto selecionado não é um repositório Git."))
       }
-      updateGitDiffsTarget({ scope: state.context.root, repositoryRoot: target.root })
+      setSelectedLocalGitRoot(target.root)
       setState((current) =>
         current.status === "ready"
           ? {
@@ -328,8 +314,7 @@ export function useGitConfiguration(
             }
           : current,
       )
-      setNotice(translateUi("Projeto local dos Diffs salvo."))
-      onChanged("local")
+      setNotice(translateUi("Projeto local dos Diffs alterado."))
       return true
     } catch (error) {
       setNotice(failureMessage(error))
@@ -376,7 +361,7 @@ export function useGitConfiguration(
     savePullRequestSections,
     saveIssueSections,
     saveRepositories,
-    saveLocalProject,
+    selectLocalProject,
     saveLocalBranch,
     saveBrowser,
   }

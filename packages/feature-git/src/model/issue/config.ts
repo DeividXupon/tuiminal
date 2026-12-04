@@ -1,4 +1,11 @@
-import { configObject, parseRemoteConfigBase } from "../remote-config"
+import {
+  configObject,
+  DEFAULT_REMOTE_PREVIEW,
+  parseRemoteConfigBase,
+  type RemotePreviewSettings,
+  type RemoteRepositoryScope,
+  resolveRemoteRepositoryScope,
+} from "../remote-config"
 import { validateIssueRepositoryName } from "./query"
 import type { IssueColumn, IssueSection, IssueSort } from "./types"
 
@@ -21,19 +28,8 @@ export const ISSUE_SORTS: readonly IssueSort[] = [
   "number-asc",
 ]
 
-export type IssuePreviewConfig = {
-  open: boolean
-  position: "auto" | "right" | "bottom"
-  widthRatio: number
-  heightRatio: number
-}
-
-export type IssueProfile = {
-  host: string
-  repositories: string[]
+export type IssueProfile = RemoteRepositoryScope & {
   sections: IssueSection[]
-  /** Legacy setting retained on read/write; dashboard layout is automatic. */
-  previewPosition?: IssuePreviewConfig["position"]
 }
 
 export type IssueConfig = {
@@ -42,9 +38,10 @@ export type IssueConfig = {
     host: string
     pageSize: number
     refreshSeconds: number
-    preview: IssuePreviewConfig
+    preview: RemotePreviewSettings
   }
-  profiles: Record<string, IssueProfile>
+  scope: RemoteRepositoryScope | null
+  sections: IssueSection[]
   repoPaths: Record<string, string[]>
 }
 
@@ -71,9 +68,10 @@ export const DEFAULT_ISSUE_CONFIG: IssueConfig = {
     host: "github.com",
     pageSize: 20,
     refreshSeconds: 300,
-    preview: { open: true, position: "auto", widthRatio: 0.45, heightRatio: 0.5 },
+    preview: { ...DEFAULT_REMOTE_PREVIEW },
   },
-  profiles: {},
+  scope: null,
+  sections: DEFAULT_ISSUE_SECTIONS.map((section) => ({ ...section })),
   repoPaths: {},
 }
 
@@ -82,6 +80,7 @@ export function parseIssueConfig(value: unknown): IssueConfig {
   if (root?.version !== 1) return structuredClone(DEFAULT_ISSUE_CONFIG)
   const base = parseRemoteConfigBase(root, {
     defaultSections: DEFAULT_ISSUE_SECTIONS,
+    defaultPreview: DEFAULT_ISSUE_CONFIG.defaults.preview,
     previousDefaultSets: PREVIOUS_DEFAULT_ISSUE_SECTION_SETS,
     columns: ISSUE_COLUMNS,
     sorts: ISSUE_SORTS,
@@ -93,17 +92,12 @@ export function parseIssueConfig(value: unknown): IssueConfig {
   }
 }
 
-export function issueProfileForRoot(
+export function resolveIssueProfile(
   config: IssueConfig,
-  root: string,
-  fallback?: { host: string; repository: string } | null,
+  origin?: { host: string; repository: string } | null,
 ): IssueProfile {
-  return (
-    config.profiles[root] ?? {
-      host: fallback?.host ?? config.defaults.host,
-      repositories: fallback ? [fallback.repository] : [],
-      sections: DEFAULT_ISSUE_SECTIONS.map((section) => ({ ...section })),
-      previewPosition: config.defaults.preview.position,
-    }
-  )
+  return {
+    ...resolveRemoteRepositoryScope(config.scope, config.defaults.host, origin),
+    sections: config.sections,
+  }
 }

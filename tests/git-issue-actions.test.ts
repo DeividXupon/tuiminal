@@ -569,14 +569,11 @@ describe("Issue session refresh", () => {
     const root = directory
     const configPath = join(directory, "issue-refresh.yaml")
     const config = structuredClone(DEFAULT_ISSUE_CONFIG)
-    config.profiles[root] = {
-      host: "github.com",
-      repositories: ["team/api"],
-      sections: [
-        { id: "created", title: "Created", query: "is:open author:@me" },
-        { id: "assigned", title: "Assigned", query: "is:open assignee:@me" },
-      ],
-    }
+    config.scope = { host: "github.com", repositories: ["team/api"] }
+    config.sections = [
+      { id: "created", title: "Created", query: "is:open author:@me" },
+      { id: "assigned", title: "Assigned", query: "is:open assignee:@me" },
+    ]
     saveIssueConfig(config, configPath)
     const session = new IssueSession({
       configPath,

@@ -10,10 +10,6 @@ import { act } from "react"
 import { getUiSettings, updateUiSettings } from "../../packages/core/src/settings/theme"
 import { GitBaseWorkspace } from "../../packages/feature-git/src/GitWorkspace"
 import type { GitBaseNavigationTarget } from "../../packages/feature-git/src/hooks/use-git-base-action-palette"
-import {
-  GIT_DIFFS_CONFIG_PATH,
-  loadGitDiffsConfig,
-} from "../../packages/feature-git/src/storage/local/config"
 
 let tui: TestRendererSetup | undefined
 let repository: string | undefined
@@ -73,7 +69,11 @@ const focusedId = () => tui?.renderer.currentFocusedRenderable?.id ?? ""
 
 async function mount(
   onNavigate?: (target: GitBaseNavigationTarget) => void,
-  owners: { onProjectChanged?: () => void; clean?: boolean; layout?: "framed" | "compact" } = {},
+  owners: {
+    onProjectChanged?: (root: string) => void
+    clean?: boolean
+    layout?: "framed" | "compact"
+  } = {},
 ) {
   if (!repository) throw new Error("Missing repository")
   if (owners.clean) writeFileSync(join(repository, "README.md"), "base\n")
@@ -335,9 +335,13 @@ test("versioned projects sit above branches with equal heights and select a Diff
   execFileSync("git", ["init", "--quiet", "--initial-branch=main", other])
   const previousRoots = process.env.TUIMINAL_PROJECT_ROOTS
   process.env.TUIMINAL_PROJECT_ROOTS = scanRoot
-  let changed = 0
+  let selectedRoot: string | undefined
   try {
-    await mount(undefined, { onProjectChanged: () => (changed += 1) })
+    await mount(undefined, {
+      onProjectChanged: (root) => {
+        selectedRoot = root
+      },
+    })
     await key("?")
     const otherRow = `git-action-palette-side-projects-row-${other}`
     await waitFor(
@@ -362,15 +366,12 @@ test("versioned projects sit above branches with equal heights and select a Diff
     await key("escape")
     await key("tab")
     await key("enter")
-    await waitFor(() => changed === 1, "project change")
-    expect(Object.values(loadGitDiffsConfig().config.profiles)[0]?.repositoryRoot).toBe(
-      realpathSync(other),
-    )
+    await waitFor(() => selectedRoot !== undefined, "project change")
+    expect(selectedRoot).toBe(realpathSync(other))
     expect(tui?.renderer.root.findDescendantById("git-action-palette")).toBeFalsy()
   } finally {
     if (previousRoots === undefined) delete process.env.TUIMINAL_PROJECT_ROOTS
     else process.env.TUIMINAL_PROJECT_ROOTS = previousRoots
-    rmSync(GIT_DIFFS_CONFIG_PATH, { force: true })
     rmSync(scanRoot, { recursive: true, force: true })
   }
 })

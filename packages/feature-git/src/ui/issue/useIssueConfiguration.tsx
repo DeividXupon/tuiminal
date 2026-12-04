@@ -3,7 +3,7 @@ import { useState } from "react"
 import type { IssueProfile } from "../../model/issue/config"
 import { updateIssueSection } from "../../model/issue/sections"
 import type { IssueSection } from "../../model/issue/types"
-import { updateIssueProfile } from "../../storage/issue/config"
+import { updateIssueConfig } from "../../storage/issue/config"
 import {
   IssueSectionEditorModal,
   type IssueSectionEditorMode,
@@ -38,10 +38,12 @@ export function useIssueConfiguration({
   setNotice: (notice: string) => void
 }) {
   const [editor, setEditor] = useState<EditorState | null>(null)
-  const persist = (update: Parameters<typeof updateIssueProfile>[0]["update"]) => {
+  const persist = (update: (sections: IssueSection[]) => IssueSection[]) => {
     if (!target) return false
     try {
-      updateIssueProfile({ root: target.root, update, fallbackProfile: target.profile })
+      updateIssueConfig((config) => {
+        config.sections = update(config.sections)
+      })
       setNotice("")
       refresh()
       return true
@@ -59,10 +61,7 @@ export function useIssueConfiguration({
     if (!editor || !target) return
     if (editor.id) {
       const id = editor.id
-      persist((profile) => ({
-        ...profile,
-        sections: updateIssueSection(profile.sections, id, values),
-      }))
+      persist((sections) => updateIssueSection(sections, id, values))
       clearQuery()
     }
     setEditor(null)

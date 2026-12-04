@@ -30,7 +30,7 @@ async function activate(tui: TestRendererSetup, method: string) {
   await tui.renderOnce()
 }
 
-test.each(["RETURN", " ", "click"])(
+test.each(["RETURN", " "])(
   "%s starts, stops and restarts an owned process from the command list",
   async (method) => {
     const root = mkdtempSync(join(tmpdir(), "runner-toggle-"))

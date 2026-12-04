@@ -42,18 +42,18 @@ async function mount() {
   await settle(() => Boolean(tui?.renderer.root.findDescendantById("runner-command-list")))
 }
 
-for (const binding of ["F6", "m"]) {
+for (const binding of ["F6", "n"]) {
   test(`global settings ${binding} owns the key before Runner actions`, async () => {
     setToolShortcuts("global", validateShortcuts("global", { workspace: { settings: binding } }))
     await mount()
     await act(async () => tui?.mockInput.pressKey(binding))
     await settle(() => Boolean(tui?.renderer.root.findDescendantById("configuration-modal")))
-    expect(tui?.renderer.root.findDescendantById("runner-box-selection")).toBeUndefined()
+    expect(tui?.renderer.root.findDescendantById("runner-project-search")).toBeUndefined()
     await act(async () => {
       tui?.mockInput.pressEscape()
       await Bun.sleep(60)
     })
     await tui?.renderOnce()
-    expect(tui?.renderer.root.findDescendantById("runner-box-selection")).toBeUndefined()
+    expect(tui?.renderer.root.findDescendantById("runner-project-search")).toBeUndefined()
   })
 }

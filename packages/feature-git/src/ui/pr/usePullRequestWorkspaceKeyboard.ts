@@ -1,3 +1,4 @@
+import { pullRequestShortcutContext } from "../../model/remote-shortcut-context"
 import { useConfiguredKeyboard as useKeyboard } from "@xupon/tuiminal-core/keyboard/react"
 import { pullRequestActivity } from "../../model/pr/activity"
 import { isActionPaletteKey } from "@xupon/tuiminal-core/ui/action-palette"
@@ -98,43 +99,52 @@ export function usePullRequestWorkspaceKeyboard({
   onCommentReact: () => void
   onCommentReply: () => void
 }) {
-  useKeyboard((key) => {
-    if (!active || blocked) return
-    // `[?]` opens the action palette with or without a selected pull request.
-    if (isActionPaletteKey(key)) {
+  useKeyboard(
+    (key) => {
+      if (!active || blocked) return
+      // `[?]` opens the action palette with or without a selected pull request.
+      if (isActionPaletteKey(key)) {
+        key.preventDefault()
+        onWorkspaceAction({ type: "open-action-menu" })
+        return
+      }
+      const collectionAction = previewCollectionAction({
+        keyName: key.name,
+        focus,
+        tab: previewTab,
+        details,
+        selectedIndex: previewItemIndex,
+        shift: key.shift,
+      })
+      if (collectionAction) {
+        key.preventDefault()
+        if (collectionAction.type === "copy") onCopySha(collectionAction.value)
+        else if (collectionAction.type === "move") {
+          onPreviewMove(collectionAction.delta, collectionAction.count)
+        } else if (collectionAction.kind === "reaction") onCommentReact()
+        else onCommentReply()
+        return
+      }
+      const action = pullRequestWorkspaceAction({
+        keyName: key.name,
+        shift: key.shift,
+        focus,
+        hasSelection,
+        ctrl: key.ctrl,
+        option: key.option,
+        meta: key.meta,
+      })
+      if (!action) return
       key.preventDefault()
-      onWorkspaceAction({ type: "open-action-menu" })
-      return
-    }
-    const collectionAction = previewCollectionAction({
-      keyName: key.name,
-      focus,
-      tab: previewTab,
-      details,
-      selectedIndex: previewItemIndex,
-      shift: key.shift,
-    })
-    if (collectionAction) {
-      key.preventDefault()
-      if (collectionAction.type === "copy") onCopySha(collectionAction.value)
-      else if (collectionAction.type === "move") {
-        onPreviewMove(collectionAction.delta, collectionAction.count)
-      } else if (collectionAction.kind === "reaction") onCommentReact()
-      else onCommentReply()
-      return
-    }
-    const action = pullRequestWorkspaceAction({
-      keyName: key.name,
-      shift: key.shift,
-      focus,
-      hasSelection,
-      ctrl: key.ctrl,
-      option: key.option,
-      meta: key.meta,
-    })
-    if (!action) return
-    key.preventDefault()
-    if (key.name === "escape") key.stopPropagation()
-    onWorkspaceAction(action)
-  })
+      if (key.name === "escape") key.stopPropagation()
+      onWorkspaceAction(action)
+    },
+    {
+      context: pullRequestShortcutContext(
+        focus,
+        previewTab,
+        Boolean(details && pullRequestActivity(details).length),
+      ),
+    },
+  )
 }

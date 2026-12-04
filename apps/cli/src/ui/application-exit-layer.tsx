@@ -1,14 +1,16 @@
 import { MountWhen } from "@xupon/tuiminal-core/ui/MountWhen"
-import { UnsavedChangesExitModal } from "./UnsavedChangesExitModal"
+import { ApplicationExitModal } from "./ApplicationExitModal"
+import type { useApplicationExit } from "../hooks/use-application-exit"
 
 export function applicationExitLayer(
-  exit: { open: boolean; close: () => void; quit: (force?: boolean) => Promise<void> },
+  exit: ReturnType<typeof useApplicationExit>,
   terminal: { width: number; height: number },
 ) {
   return (
     <MountWhen when={exit.open}>
-      <UnsavedChangesExitModal
-        open
+      <ApplicationExitModal
+        reasons={exit.reasons}
+        closing={exit.closing}
         terminalWidth={terminal.width}
         terminalHeight={terminal.height}
         onConfirm={() => void exit.quit(true)}

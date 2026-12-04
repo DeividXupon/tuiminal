@@ -268,7 +268,7 @@ function GitConfigurationViewView({
         projectsLoading={ready.localProjectsLoading}
         projectError={ready.localProjectError}
         onClose={() => setLocalPicker(null)}
-        onSelectProject={configuration.saveLocalProject}
+        onSelectProject={configuration.selectLocalProject}
         onSelectBranch={configuration.saveLocalBranch}
       />
     )

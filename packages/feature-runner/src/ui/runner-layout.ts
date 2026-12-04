@@ -14,7 +14,7 @@ export function runnerContentHeight(
   footerHeight: number,
 ) {
   const chromeHeight =
-    (LAYOUT.compact ? 1 : 2) + LAYOUT.outerPadding + 3 + LAYOUT.headerSpacing + footerHeight
+    (LAYOUT.compact ? 1 : 2) + LAYOUT.outerPadding + 2 + LAYOUT.headerSpacing + footerHeight
   const mainHeight = Math.max(6, terminal.height - chromeHeight)
   return Math.max(4, mainHeight - (terminal.width < 72 ? 1 + LAYOUT.headerSpacing : 0))
 }
@@ -35,34 +35,5 @@ export function runnerHeaderLayout(width: number, summary: string, projectCount:
     newProjectWidth,
     projectTabAreaWidth,
     projectTabWidth,
-  }
-}
-
-export function runnerMultiCapacity(width: number) {
-  return width >= 126 ? 3 : width >= 72 ? 2 : 1
-}
-
-export function runnerMultiLayout(
-  width: number,
-  commandPanelWidth: number,
-  count: number,
-  before: number,
-  after: number,
-) {
-  const narrow = width < 72
-  const multiRailWidth = narrow ? 5 : 7
-  const rails = (before ? 1 : 0) + (after ? 1 : 0)
-  const content = narrow
-    ? Math.max(24, width - 2)
-    : Math.max(24, width - commandPanelWidth - LAYOUT.gap - 4)
-  return {
-    multiRailWidth,
-    multiPaneWidth: Math.max(
-      18,
-      Math.floor(
-        (content - rails * multiRailWidth - Math.max(0, count + rails - 1) * LAYOUT.gap) /
-          Math.max(1, count),
-      ),
-    ),
   }
 }

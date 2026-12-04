@@ -133,6 +133,7 @@ export async function startOpenCodeServerTerminal(
     )
     const ownedTerminal = startTermAgentsProcess(command, {
       ...terminalOptions,
+      ...(remote ? { interruptOnStop: false } : {}),
       cwd: remote ? process.cwd() : directory,
       env: {
         ...terminalOptions.env,

@@ -1,3 +1,4 @@
+import { issueShortcutContext } from "../../model/remote-shortcut-context"
 import { useConfiguredKeyboard as useKeyboard } from "@xupon/tuiminal-core/keyboard/react"
 import { isActionPaletteKey } from "@xupon/tuiminal-core/ui/action-palette"
 import {
@@ -49,41 +50,44 @@ export function useIssueWorkspaceKeyboard({
   onCommentReact: () => void
   onCommentReply: () => void
 }) {
-  useKeyboard((key) => {
-    if (!active || blocked) return
-    // `[?]` opens the action palette with or without a selected issue.
-    if (isActionPaletteKey(key)) {
+  useKeyboard(
+    (key) => {
+      if (!active || blocked) return
+      // `[?]` opens the action palette with or without a selected issue.
+      if (isActionPaletteKey(key)) {
+        key.preventDefault()
+        onWorkspaceAction({ type: "open-action-menu" })
+        return
+      }
+      const commentAction = issueCommentKeyboardAction({
+        keyName: key.name,
+        focus,
+        previewTab,
+        commentCount,
+      })
+      if (commentAction) {
+        key.preventDefault()
+        if (commentAction.type === "move") onCommentMove(commentAction.delta)
+        else if (commentAction.type === "react") onCommentReact()
+        else onCommentReply()
+        return
+      }
+      const action = issueWorkspaceAction({
+        key: {
+          name: key.name,
+          shift: key.shift,
+          ctrl: key.ctrl,
+          option: key.option,
+          meta: key.meta,
+        },
+        focus,
+        hasSelection,
+      })
+      if (!action) return
       key.preventDefault()
-      onWorkspaceAction({ type: "open-action-menu" })
-      return
-    }
-    const commentAction = issueCommentKeyboardAction({
-      keyName: key.name,
-      focus,
-      previewTab,
-      commentCount,
-    })
-    if (commentAction) {
-      key.preventDefault()
-      if (commentAction.type === "move") onCommentMove(commentAction.delta)
-      else if (commentAction.type === "react") onCommentReact()
-      else onCommentReply()
-      return
-    }
-    const action = issueWorkspaceAction({
-      key: {
-        name: key.name,
-        shift: key.shift,
-        ctrl: key.ctrl,
-        option: key.option,
-        meta: key.meta,
-      },
-      focus,
-      hasSelection,
-    })
-    if (!action) return
-    key.preventDefault()
-    if (key.name === "escape") key.stopPropagation()
-    onWorkspaceAction(action)
-  })
+      if (key.name === "escape") key.stopPropagation()
+      onWorkspaceAction(action)
+    },
+    { context: issueShortcutContext(focus, previewTab, commentCount > 0) },
+  )
 }

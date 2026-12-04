@@ -27,7 +27,7 @@ export function paintRunnerStatusRows(this: SelectRenderable, buffer: OptimizedB
       truncateDisplay(option.name, textWidth),
       textX,
       row * linesPerItem,
-      option.marker ? RGBA.fromHex("#ffffff") : color,
+      option.marker ? RGBA.fromHex(COLORS.text) : color,
       background,
     )
     if (option.marker) {
@@ -38,7 +38,22 @@ export function paintRunnerStatusRows(this: SelectRenderable, buffer: OptimizedB
         color,
         background,
       )
+      if (this.showDescription) {
+        buffer.drawText(
+          truncateDisplay(option.description ?? "", textWidth),
+          textX,
+          row * linesPerItem + 1,
+          color,
+          background,
+        )
+      }
     }
-    buffer.drawText("▏", 0, row * linesPerItem, color, background)
+    buffer.drawText(
+      start + row === selected ? "›" : " ",
+      0,
+      row * linesPerItem,
+      RGBA.fromHex(COLORS.runner),
+      background,
+    )
   }
 }

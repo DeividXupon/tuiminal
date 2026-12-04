@@ -48,7 +48,7 @@ export function gitComparisonKeyboardAction(
   keyName: string,
   comparisonReady: boolean,
 ): GitComparisonKeyboardAction | null {
-  if (keyName === "c" || keyName === "escape") return "exit"
+  if (keyName === "escape") return "exit"
   if (keyName === "b") return "pick-base"
   if (keyName === "t") return "pick-compared"
   if (keyName === "v" && comparisonReady) return "change-layout"

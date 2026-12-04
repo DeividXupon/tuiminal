@@ -22,7 +22,7 @@ export const RUNNER_TUTORIAL_STEPS = [
     group: "1 · COMANDOS",
     title: "Comandos do projeto",
     description:
-      "A lista reúne comandos detectados e salvos. [↑/↓] seleciona, [D] atualiza a descoberta. O nome fica acima do comando; o indicador mostra o estado da execução.",
+      "[A←/F→] alterna Comandos, Ativos e Flows. Clique para inspecionar; [Enter/Space] inicia ou para. O nome e o estado ficam na lista; o comando completo fica nos detalhes.",
     kind: "block",
     stateful: true,
   },
@@ -31,7 +31,7 @@ export const RUNNER_TUTORIAL_STEPS = [
     group: "1 · COMANDOS",
     title: "Iniciar um comando",
     description:
-      "[Enter], [Space] ou um clique inicia o comando selecionado. Aqui dev:api está rodando: o log mostra a saída e o cabeçalho separa execução de saúde do serviço.",
+      "[Enter/Space] inicia ou para o comando. Clique apenas seleciona. [L/→] foca o log, com estado, projeto, tentativa e duração; [H/←] retorna à lista.",
     kind: "block",
     stateful: true,
   },
@@ -76,7 +76,7 @@ export const RUNNER_TUTORIAL_STEPS = [
     group: "2 · PROCESSOS E LOGS",
     title: "Filtrar a saída",
     description:
-      "No log, [F] abre o filtro; em Multi, use [Shift+F]. Digite um termo e [Enter] aplica. Aqui apenas linhas com GET aparecem. [Esc] fecha o campo e devolve o foco ao log.",
+      "[F] no log abre o filtro. Digite um termo e [Enter] aplica. [Esc] fecha o campo e restaura o foco. Na navegação, [F→] muda a categoria.",
     kind: "block",
     stateful: true,
   },
@@ -85,7 +85,7 @@ export const RUNNER_TUTORIAL_STEPS = [
     group: "2 · PROCESSOS E LOGS",
     title: "Portas do processo",
     description:
-      "Quando há portas detectadas, selecione uma para abrir a URL com [O] ou copiá-la com [U]. No workspace integrado, [H] envia a URL ao HTTP. Este endereço é apenas ilustrativo.",
+      "Quando há portas detectadas, selecione uma para abrir a URL com [O] ou copiá-la com [U]. No workspace integrado, [Ctrl+O] envia a URL ao HTTP. Este endereço é apenas ilustrativo.",
     kind: "block",
     stateful: true,
   },
@@ -103,7 +103,7 @@ export const RUNNER_TUTORIAL_STEPS = [
     group: "2 · PROCESSOS E LOGS",
     title: "Vários logs lado a lado",
     description:
-      "[Shift+M] alterna Single e Multi. Cada painel acompanha uma execução. [←/→] seleciona processos; [A←/F→] desloca a janela de painéis. O tamanho do terminal determina quantos cabem.",
+      "[Shift+M] alterna Único/Multi. A grade mantém a lista, adapta colunas e permite rolar. [J/K] seleciona processos; [Z] amplia o log e restaura a grade.",
     kind: "block",
     stateful: true,
   },

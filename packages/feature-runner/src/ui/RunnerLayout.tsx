@@ -52,13 +52,13 @@ export function RunnerPanels({
           }}
         >
           <InlineButton
-            label="[Tab] Comandos"
+            label="[H/←] Lista"
             accent={COLORS.runner}
             active={pane === "commands"}
             onPress={focusCommands}
           />
           <InlineButton
-            label="[Tab] Log"
+            label="[L/→] Log"
             accent={COLORS.runner}
             active={pane === "log"}
             onPress={focusLog}
@@ -75,13 +75,16 @@ export function RunnerCommandColumn({
   narrow,
   width,
   children,
+  visible = true,
 }: {
   narrow: boolean
   width: number
   children: ReactNode
+  visible?: boolean
 }) {
   return (
     <box
+      visible={visible}
       style={{
         width: narrow ? "100%" : width,
         flexGrow: narrow ? 1 : 0,

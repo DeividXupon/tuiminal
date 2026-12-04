@@ -1,6 +1,7 @@
 import { translateUi, truncateDisplay } from "@xupon/tuiminal-core/i18n/index"
 import { COLORS, getUiSettings } from "@xupon/tuiminal-core/settings/theme"
-import { useEffect, useMemo, useState } from "react"
+import { useMemo } from "react"
+import { useAgentAnimationFrame } from "../hooks/use-agent-animation-frame"
 import {
   isRunningAgent,
   masterKeyShortcutLabel,
@@ -58,15 +59,8 @@ export function TerminalTutorialSidebar({
         : new Map<string, string>(),
     [masterKeyActive, sessions],
   )
-  const [frame, setFrame] = useState(0)
-  useEffect(() => {
-    if (!agentCount || process.env.TUIMINAL_TEST_STATIC_LOADERS === "1") return
-    const timer = setInterval(
-      () => setFrame((current) => (current + 1) % AGENT_WORKING_FRAMES.length),
-      100,
-    )
-    return () => clearInterval(timer)
-  }, [agentCount])
+  const questionFrame = useAgentAnimationFrame(sessions, agentCount > 0)
+  const frame = Math.floor(questionFrame)
   const listWidth = width - Number(borderRight)
   const agentHeight = agentCount ? Math.max(5, Math.floor(height * 0.4)) : 3
   const groups = (folderIndex: number) => (
@@ -100,7 +94,9 @@ export function TerminalTutorialSidebar({
       <box id="tutorial-terminal-agents" style={{ flexShrink: 0 }}>
         <TerminalAgentList
           compact={height < 10}
-          frame={frame}
+          frame={frame % AGENT_WORKING_FRAMES.length}
+          titleFrame={frame}
+          questionFrame={questionFrame}
           sessions={sessions}
           activeSessionId={activeSessionId}
           shortcuts={shortcuts}

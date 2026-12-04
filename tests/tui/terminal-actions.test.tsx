@@ -90,7 +90,7 @@ test("Master Key agents expose provider tabs, loaders, normalized recency and pa
   expect(nextTab?.screenX ?? 0).toBeGreaterThanOrEqual(
     (openCodeTab?.screenX ?? 0) + (openCodeTab?.width ?? 0),
   )
-  expect(tui.captureCharFrame().split("\n")[globalTab?.screenY ?? 0]).toContain("◐ Global")
+  expect(tui.captureCharFrame().split("\n")[globalTab?.screenY ?? 0]).toContain("◐ Todos")
   const codexNewer = tui.renderer.root.findDescendantById("terminal-resume-thread-codex-newer")
   const openCodeOlder = tui.renderer.root.findDescendantById(
     "terminal-resume-thread-opencode-older",

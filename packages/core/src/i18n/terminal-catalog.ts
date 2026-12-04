@@ -1,3 +1,4 @@
+import { TERMINAL_TTS_MESSAGES } from "./terminal-tts-catalog"
 import { TERMINAL_CODEX_MESSAGES } from "./terminal-codex-catalog"
 import { TERMINAL_ACTION_MESSAGES } from "./terminal-action-catalog"
 import { TERMINAL_AGENT_MESSAGES } from "./terminal-agent-catalog"
@@ -5,8 +6,13 @@ import { TERMINAL_LIVE_DIFF_MESSAGES } from "./terminal-live-diff-catalog"
 import { TERMINAL_MASTER_KEY_DESCRIPTION_MESSAGES } from "./terminal-master-key-catalog"
 import { TERMINAL_PROJECT_SYNC_MESSAGES } from "./terminal-project-sync-catalog"
 import { TERMINAL_TMUX_MESSAGES } from "./terminal-tmux-catalog"
+import { TERMINAL_RECONNECT_MESSAGES } from "./terminal-reconnect-catalog"
+import { TERMINAL_EXIT_MESSAGES } from "./terminal-exit-catalog"
 
 export const TERMINAL_MESSAGES = [
+  ...TERMINAL_TTS_MESSAGES,
+  ...TERMINAL_EXIT_MESSAGES,
+  ...TERMINAL_RECONNECT_MESSAGES,
   ...TERMINAL_AGENT_MESSAGES,
   ...TERMINAL_TMUX_MESSAGES,
   ...TERMINAL_LIVE_DIFF_MESSAGES,

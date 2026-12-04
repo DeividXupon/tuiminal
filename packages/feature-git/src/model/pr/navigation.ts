@@ -2,7 +2,7 @@ import { directionalShortcutDirection } from "@xupon/tuiminal-core/ui/directiona
 import type { PullRequestActionKind } from "./actions"
 import type { PullRequestPreviewTab } from "./types"
 
-export type PullRequestLayoutMode = "side-by-side" | "stacked" | "single"
+export type PullRequestLayoutMode = "side-by-side" | "stacked"
 export type PullRequestFocus = "list" | "preview"
 export type PullRequestNavigationAction =
   | { type: "move-section"; delta: -1 | 1 }
@@ -33,8 +33,7 @@ export const PULL_REQUEST_PREVIEW_TABS: readonly PullRequestPreviewTab[] = [
 
 export function resolvePullRequestLayout(width: number, height: number): PullRequestLayoutMode {
   if (width >= 118 && height >= 22) return "side-by-side"
-  if (width >= 76 && height >= 20) return "stacked"
-  return "single"
+  return "stacked"
 }
 
 export function movePullRequestIndex(current: number, count: number, delta: -1 | 1) {

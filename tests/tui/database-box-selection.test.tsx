@@ -9,6 +9,11 @@ import type { TestRendererSetup } from "@opentui/core/testing"
 import { testRender } from "@opentui/react/test-utils"
 import { act } from "react"
 import { ownsKeyboardFocus } from "../../packages/core/src/keyboard/scope"
+import {
+  getDefaultShortcuts,
+  setToolShortcuts,
+  validateShortcuts,
+} from "../../packages/core/src/keyboard/bindings"
 import { getUiSettings, updateUiSettings } from "../../packages/core/src/settings/theme"
 import { DatabaseViewer } from "../../packages/feature-database/src/DatabaseWorkspace"
 import { databaseKeyboardScope } from "../../packages/feature-database/src/keyboard"
@@ -84,12 +89,49 @@ async function openTable() {
 afterEach(async () => {
   await act(async () => tui?.renderer.destroy())
   tui = undefined
+  setToolShortcuts("global", getDefaultShortcuts("global"))
   if (connectionId) await removeDatabaseConnection(connectionId)
   connectionId = ""
   if (previousDefault) setDefaultDatabaseConnection(previousDefault)
   updateUiSettings(initialSettings)
   if (fixtureRoot) rmSync(fixtureRoot, { recursive: true, force: true })
   fixtureRoot = ""
+})
+
+test("SQL box navigation uses shared directions while the editor keeps Vim letters as text", async () => {
+  setToolShortcuts(
+    "global",
+    validateShortcuts("global", {
+      common: { choosePane: "F6", moveRight: "F7", moveDown: "F8", moveLeft: "F9", moveUp: "F11" },
+    }),
+  )
+  await mount("compact")
+  await key("w")
+  const editorId = "database-query-sql-1-editor"
+  await settle(() => Boolean(node(editorId)))
+  const editor = node(editorId) as TextareaRenderable
+  await act(async () => tui?.mockInput.typeText("hjkl"))
+  expect(editor.plainText).toBe("hjkl")
+  await act(async () => editor.setText("SELECT id, name FROM demo"))
+  await key("a", { ctrl: true })
+  await settle(() => tui?.captureCharFrame().includes("box fixture") ?? false)
+  await key("F6")
+  await settle(() => Boolean(node("database-query-sql-1-box-selection")))
+  expect(selected("database-query-sql-1-result-box")).toBe(true)
+  await key("l")
+  expect(selected("database-query-sql-1-result-box")).toBe(true)
+  await key("F7")
+  expect(selected("database-query-sql-1-inspector")).toBe(true)
+  await key("F9")
+  expect(selected("database-query-sql-1-result-box")).toBe(true)
+  await key("F11")
+  expect(selected("database-query-sql-1-editor-box")).toBe(true)
+  await key("F8")
+  expect(selected("database-query-sql-1-result-box")).toBe(true)
+  await key("F11")
+  await key("RETURN")
+  await settle(() => editor.focused)
+  expect(editor.plainText).toBe("SELECT id, name FROM demo")
 })
 
 test.each(["framed", "compact"] as const)(

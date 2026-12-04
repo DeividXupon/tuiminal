@@ -21,6 +21,17 @@ test("scripts update variables and requests, collect assertions and remain seria
   expect(file.requests[0]?.editable).toBe(true)
   expect(file.requests[0]?.scripts).toEqual(request.scripts)
 })
+test("scripts expand standard Postman dynamic variables inside the worker", async () => {
+  const result = await runHttpScript(
+    'pm.variables.set("generated", pm.variables.replaceIn("{{$randomCompanyName}}"));',
+    createScratchRequest("dynamic variables"),
+    new Map(),
+  )
+  const generated = result.variables.get("generated")?.value
+  expect(generated).toBeString()
+  expect(generated).not.toContain("{{$randomCompanyName}}")
+  expect(generated?.trim()).not.toBe("")
+})
 test("scripts report failures and enforce a deadline", async () => {
   const request = createScratchRequest("scripts")
   await expect(runHttpScript('throw Error("failure")', request, new Map())).rejects.toThrow(

@@ -1,5 +1,9 @@
-import { equivalentShortcutActions } from "./equivalent-actions"
-import { TOOL_SHORTCUT_KEYS } from "./defaults"
+import { getShortcutActionDefinitions } from "./action-registry"
+import { normalizeShortcutConfiguration } from "./action-migration"
+import type { ShortcutActionDefinition, ShortcutBindings, ShortcutTool } from "./action-types"
+import { sharedShortcutActions, sharedShortcutKeys } from "./shared-bindings"
+import { compileShortcutContext, type CompiledShortcutContext } from "./compiled-bindings"
+import { formatConfiguredHints } from "./shortcut-hints"
 import {
   displayShortcut,
   eventShortcut,
@@ -8,39 +12,28 @@ import {
   type ShortcutKey,
 } from "./key-combination"
 export { normalizeShortcut, type ShortcutKey } from "./key-combination"
-export type ShortcutTool = "global" | "database" | "git" | "runner" | "http" | "terminal"
-export type ShortcutBindings = Record<string, Record<string, string[]>>
+export type { ShortcutTool, ShortcutBindings, ShortcutRef } from "./action-types"
 
-const globalDefaults: ShortcutBindings = {
-  workspace: {
-    database: ["Alt+1"],
-    git: ["Alt+2"],
-    runner: ["Alt+3"],
-    http: ["Alt+4"],
-    terminal: ["Alt+5"],
-    settings: [","],
-    quit: ["q"],
-    escape: ["Esc"],
-    interrupt: ["Ctrl+c"],
-  },
-}
 const active = new Map<ShortcutTool, ShortcutBindings>()
+const compiled = new Map<ShortcutTool, Record<string, CompiledShortcutContext>>()
 const mappedEvents = new WeakMap<object, string>()
 const defaultsCache = new Map<ShortcutTool, ShortcutBindings>()
+const hintDefinitionsCache = new Map<string, Record<string, ShortcutActionDefinition>>()
 
 function defaultsFor(tool: ShortcutTool): ShortcutBindings {
-  if (tool === "global") return globalDefaults
   const cached = defaultsCache.get(tool)
   if (cached) return cached
-  const contexts = TOOL_SHORTCUT_KEYS[tool]!
   const result = Object.fromEntries(
-    Object.entries(contexts).map(([context, keys]) => [
+    Object.entries(getShortcutActionDefinitions(tool)).map(([context, actions]) => [
       context,
       Object.fromEntries(
-        keys.map((key) => {
-          const normalized = normalizeShortcut(key)
-          return [normalized, [normalized]]
-        }),
+        Object.entries(actions).map(([id, definition]) => [
+          id,
+          (tool === "global"
+            ? undefined
+            : sharedShortcutKeys(definition, {}, defaultsFor("global").common!)) ??
+            definition.defaultKeys.map(normalizeShortcut),
+        ]),
       ),
     ]),
   )
@@ -50,6 +43,35 @@ function defaultsFor(tool: ShortcutTool): ShortcutBindings {
 
 export function getDefaultShortcuts(tool: ShortcutTool): ShortcutBindings {
   return structuredClone(defaultsFor(tool))
+}
+
+/** Tool YAMLs contain only local actions; shared controls live in the main file. */
+export function getDefaultShortcutConfiguration(tool: ShortcutTool): ShortcutBindings {
+  const result = getDefaultShortcuts(tool)
+  for (const [context, actions] of Object.entries(getShortcutActionDefinitions(tool)))
+    for (const [action, definition] of Object.entries(actions))
+      if (sharedShortcutActions(definition).length) delete result[context]![action]
+  return result
+}
+
+function effectiveContext(
+  tool: ShortcutTool,
+  context: string,
+  configured: Record<string, string[]>,
+  global: ShortcutBindings = active.get("global") ?? defaultsFor("global"),
+) {
+  const result = { ...configured }
+  for (const [action, definition] of Object.entries(
+    getShortcutActionDefinitions(tool)[context] ?? {},
+  )) {
+    const shared = sharedShortcutKeys(
+      definition,
+      global.common ?? {},
+      defaultsFor("global").common!,
+    )
+    if (shared) result[action] = shared
+  }
+  return result
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -67,14 +89,13 @@ function shortcutList(value: unknown, path: string) {
 }
 
 function applyContext(
-  tool: ShortcutTool,
   context: string,
   bindings: Record<string, string[]>,
   configured: Record<string, unknown>,
 ) {
   const seen = new Set<string>()
   for (const [action, keys] of Object.entries(configured)) {
-    const normalized = tool === "global" ? action : normalizeShortcut(action)
+    const normalized = action
     if (!Object.hasOwn(bindings, normalized))
       throw new Error(`shortcuts.${context}.${action}: unknown key`)
     if (seen.has(normalized))
@@ -85,53 +106,127 @@ function applyContext(
 }
 
 function validateContextConflicts(
-  tool: ShortcutTool,
   context: string,
   bindings: Record<string, string[]>,
+  definitions: Record<string, ShortcutActionDefinition> = {},
 ) {
   const owners = new Map<string, string>()
   for (const [action, keys] of Object.entries(bindings))
     for (const key of keys) {
       const previous = owners.get(key)
-      if (previous && !equivalentShortcutActions(tool, context, previous, action))
+      if (
+        previous &&
+        previous !== action &&
+        !sameSharedDispatch(definitions[previous], definitions[action])
+      )
         throw new Error(`shortcuts.${context}: ${previous} and ${action} conflict on ${key}`)
       owners.set(key, action)
     }
 }
 
+function sameSharedDispatch(first?: ShortcutActionDefinition, second?: ShortcutActionDefinition) {
+  return Boolean(
+    first &&
+      second &&
+      normalizeShortcut(first.dispatchKey) === normalizeShortcut(second.dispatchKey) &&
+      sharedShortcutActions(first).some((action) => sharedShortcutActions(second).includes(action)),
+  )
+}
+
 /** Validate after filling missing defaults, so upgrades detect newly introduced collisions. */
-export function validateShortcuts(tool: ShortcutTool, value: unknown): ShortcutBindings {
+export function validateShortcuts(
+  tool: ShortcutTool,
+  value: unknown,
+  global: ShortcutBindings = defaultsFor("global"),
+): ShortcutBindings {
   const result = getDefaultShortcuts(tool)
   if (!record(value)) throw new Error("shortcuts: expected a mapping of contexts")
-  for (const [context, configured] of Object.entries(value)) {
+  for (const [context, configured] of Object.entries(normalizeShortcutConfiguration(tool, value))) {
     if (!Object.hasOwn(result, context)) throw new Error(`shortcuts.${context}: unknown context`)
     if (!record(configured)) throw new Error(`shortcuts.${context}: expected a mapping of keys`)
-    applyContext(tool, context, result[context]!, configured)
+    applyContext(context, result[context]!, configured)
   }
-  for (const [context, bindings] of Object.entries(result))
-    validateContextConflicts(tool, context, bindings)
+  for (const [context, bindings] of Object.entries(result)) {
+    result[context] = effectiveContext(tool, context, bindings, global)
+    validateContextConflicts(context, result[context]!, getShortcutActionDefinitions(tool)[context])
+  }
+
+  // Reject globally conflicting defaults before a tool's fallback could also fail.
+  if (tool === "global") {
+    validateContextConflicts(
+      "global",
+      Object.fromEntries(
+        Object.entries(result).flatMap(([context, bindings]) =>
+          Object.entries(bindings).map(([action, keys]) => [`${context}.${action}`, keys]),
+        ),
+      ),
+    )
+    for (const member of ["database", "git", "http", "runner", "terminal"] as const)
+      for (const [context, bindings] of Object.entries(defaultsFor(member)))
+        validateContextConflicts(
+          `${member}.${context}`,
+          effectiveContext(member, context, bindings, result),
+          getShortcutActionDefinitions(member)[context],
+        )
+  }
 
   return result
 }
 
 export function setToolShortcuts(tool: ShortcutTool, bindings: ShortcutBindings) {
   active.set(tool, structuredClone(bindings))
+  if (tool === "global") compiled.clear()
+  else compiled.delete(tool)
 }
 
 export function getToolShortcuts(tool: ShortcutTool) {
-  return structuredClone(active.get(tool) ?? getDefaultShortcuts(tool))
+  return structuredClone(
+    Object.fromEntries(
+      Object.entries(active.get(tool) ?? defaultsFor(tool)).map(([context, bindings]) => [
+        context,
+        effectiveContext(tool, context, bindings),
+      ]),
+    ),
+  )
 }
 
 function binding(tool: ShortcutTool, context: string, action: string) {
+  const definition = getShortcutActionDefinitions(tool)[context]?.[action]
+  const shared =
+    definition &&
+    sharedShortcutKeys(
+      definition,
+      active.get("global")?.common ?? {},
+      defaultsFor("global").common!,
+    )
+  if (shared) return shared
   const defaults = defaultsFor(tool)
   return active.get(tool)?.[context]?.[action] ?? defaults[context]?.[action]
 }
 
-function contextualPhysical(bindings: Record<string, string[]>, event: string) {
-  const unshifted = event.replace(/(^|\+)Shift\+/, "$1")
-  const explicit =
-    Object.hasOwn(bindings, event) || Object.values(bindings).some((keys) => keys.includes(event))
-  return explicit ? event : unshifted
+function compiledContext(tool: ShortcutTool, context: string) {
+  let contexts = compiled.get(tool)
+  if (!contexts) {
+    contexts = Object.fromEntries(
+      Object.entries(getShortcutActionDefinitions(tool)).map(([name, actions]) => [
+        name,
+        compileShortcutContext(
+          actions,
+          effectiveContext(tool, name, active.get(tool)?.[name] ?? defaultsFor(tool)[name] ?? {}),
+          name,
+          defaultsFor(tool)[name] ?? {},
+        ),
+      ]),
+    )
+    compiled.set(tool, contexts)
+  }
+  return contexts[context] ?? { identities: new Set<string>(), targets: new Map<string, string>() }
+}
+
+function contextualPhysical(bindings: CompiledShortcutContext, event: string) {
+  const unshifted =
+    event.startsWith("Shift+") && [...event.slice(6)].length === 1 ? event.slice(6) : event
+  return bindings.identities.has(event) || bindings.targets.has(event) ? event : unshifted
 }
 
 export function shortcutMatches(
@@ -139,11 +234,13 @@ export function shortcutMatches(
   context: string,
   action: string,
   key: ShortcutKey,
+  options: { allowShiftAlias?: boolean } = {},
 ) {
-  const bindings = active.get(tool)?.[context] ?? defaultsFor(tool)[context] ?? {}
+  const bindings = compiledContext(tool, context)
   const physical = eventShortcut(key)
   const allowShiftAlias =
-    tool !== "global" || (physical.startsWith("Shift+") && [...physical.slice(6)].length === 1)
+    options.allowShiftAlias !== false &&
+    (tool !== "global" || (physical.startsWith("Shift+") && [...physical.slice(6)].length === 1))
   return (
     binding(tool, context, action)?.includes(
       allowShiftAlias ? contextualPhysical(bindings, physical) : physical,
@@ -164,27 +261,19 @@ export function remapShortcutKey<T extends ShortcutKey>(
 ): T {
   const scopeId = `${tool}:${context}`
   if (mappedEvents.get(key) === scopeId) return key
-  const configured = active.get(tool)?.[context]
-  if (!configured) return key
+  if (!active.has(tool) && !active.has("global")) return key
+  const configured = compiledContext(tool, context)
   const event = eventShortcut(key)
   const candidate = contextualPhysical(configured, event)
   const physical =
-    Object.hasOwn(configured, candidate) ||
-    Object.values(configured).some((keys) => keys.includes(candidate))
-      ? candidate
-      : event
-  const target = Object.entries(configured).find(([, keys]) => keys.includes(physical))?.[0]
+    configured.identities.has(candidate) || configured.targets.has(candidate) ? candidate : event
+  const target = configured.targets.get(physical)
   if (
     (target === physical && event === physical) ||
-    (!target && !Object.hasOwn(configured, physical))
+    (!target && !configured.identities.has(physical))
   )
     return key
-  if (
-    event !== physical &&
-    target === physical &&
-    configured[physical]?.length === 1 &&
-    configured[physical]?.[0] === physical
-  )
+  if (event !== physical && target === physical && configured.targets.get(event) === undefined)
     return key
   const fields = target ? keyForShortcut(target) : keyForShortcut("F24")
   if (!target) {
@@ -203,39 +292,30 @@ export function remapShortcutKey<T extends ShortcutKey>(
   return mapped
 }
 
-function hintTokens(content: string) {
-  const arrows = /^[↑↓←→]{2,}$/.test(content)
-  const parts = arrows ? [...content] : content.split("/")
-  const inherited = parts[0]?.match(/^((?:(?:Ctrl|Alt|Shift|Super)\+)+)/i)?.[1] ?? ""
-  return parts.map((part, index) =>
-    index > 0 && inherited && !part.includes("+") ? `${inherited}${part}` : part,
-  )
-}
-
-function remappedHint(tool: ShortcutTool, context: string, part: string) {
-  const directional = /^([a-z])([←→])$/i.exec(part)
-  const token = directional?.[1] ?? part
-  let canonical: string
-  try {
-    canonical = normalizeShortcut(token)
-  } catch {
-    return { changed: false, labels: [part] }
-  }
-  const keys = binding(tool, context, canonical)
-  const changed = keys !== undefined && !(keys.length === 1 && keys[0] === canonical)
-  return {
-    changed,
-    labels: changed
-      ? keys.map((key) => `${displayShortcut(key)}${directional?.[2] ?? ""}`)
-      : [part],
-  }
-}
-
 export function formatShortcutHints(tool: ShortcutTool, context: string, text: string) {
-  return text.replace(/\[([^\[\]\n]+)\]/g, (original, content: string) => {
-    const mapped = hintTokens(content).map((part) => remappedHint(tool, context, part))
-    if (!mapped.some(({ changed }) => changed)) return original
-    const labels = [...new Set(mapped.flatMap(({ labels }) => labels))]
-    return labels.length ? `[${labels.join("/")}]` : ""
-  })
+  const id = `${tool}:${context}`
+  let definitions = hintDefinitionsCache.get(id)
+  if (!definitions) {
+    definitions = Object.fromEntries(
+      Object.entries(getShortcutActionDefinitions(tool)[context] ?? {}).map(
+        ([action, definition]) => [
+          action,
+          {
+            ...definition,
+            hintDefaultKeys: defaultsFor(tool)[context]?.[action] ?? definition.defaultKeys,
+          },
+        ],
+      ),
+    )
+    hintDefinitionsCache.set(id, definitions)
+  }
+  return formatConfiguredHints(
+    definitions,
+    effectiveContext(
+      tool,
+      context,
+      active.get(tool)?.[context] ?? defaultsFor(tool)[context] ?? {},
+    ),
+    text,
+  )
 }

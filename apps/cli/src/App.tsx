@@ -77,6 +77,7 @@ function syncVisitedTools(
 }
 
 function contextualSettingsOwnKey(focusedId: string | null | undefined, keyName: string) {
+  if (focusedId === "configuration-terminal-tts-input") return true
   if (focusedId === "configuration-terminal-agent-input") return true
   return contextualRemoteSettingsOwnKey(focusedId, keyName)
 }

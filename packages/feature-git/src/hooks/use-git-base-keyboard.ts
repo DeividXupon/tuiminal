@@ -1,6 +1,6 @@
 import type { KeyEvent } from "@opentui/core"
 import { useRenderer } from "@opentui/react"
-import { useConfiguredKeyboard as useKeyboard } from "@xupon/tuiminal-core/keyboard/react"
+import { remapShortcutForFocus, useActiveKeyboard } from "@xupon/tuiminal-core/keyboard/react"
 import { type Dispatch, type SetStateAction, useCallback } from "react"
 import {
   gitDiffHorizontalScrollDelta,
@@ -300,18 +300,29 @@ export function useGitBaseKeyboard(options: GitBaseKeyboardOptions) {
     [options.maxDiffOffset, options.setDiffOffset, options.view],
   )
 
-  useKeyboard((key) => {
-    if (!options.active || key.defaultPrevented || options.discardOpen) return
+  useActiveKeyboard((physical) => {
+    if (!options.active || physical.defaultPrevented || options.discardOpen) return
     const focusedId = renderer.currentFocusedRenderable?.id ?? ""
     const focus = resolveFocusContext(focusedId, options.focusedPane)
-    if (handlePartialStage(key, focus)) return
-    if (handleTerminal(key, focus)) return
-    if (handleHorizontalDiffScroll(key, focus)) return
-    if (handlePane(key, focus)) return
-    if (handleHistoryNavigation(key, focus)) return
-    if (handleFileAction(key, focus)) return
-    if (handleViewAction(key)) return
-    if (handleOpenOrReturn(key, focus)) return
-    handleDiffScroll(key)
-  })
+    const context = focus.terminal
+      ? "console"
+      : options.partialStage.active
+        ? "partial-stage"
+        : options.view === "diff"
+          ? "diffs"
+          : "history"
+    const key = remapShortcutForFocus("git", context, physical, renderer.currentFocusedRenderable)
+    const handlers = [
+      handlePartialStage,
+      handleTerminal,
+      handleHorizontalDiffScroll,
+      handlePane,
+      handleHistoryNavigation,
+      handleFileAction,
+      handleViewAction,
+      handleOpenOrReturn,
+      handleDiffScroll,
+    ]
+    handlers.some((handle) => handle(key, focus))
+  }, options.active)
 }

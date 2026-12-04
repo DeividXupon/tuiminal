@@ -47,10 +47,6 @@ export const EQUIVALENT_SHORTCUT_ACTIONS: Record<
       ["Up", "k"],
       ["Down", "j"],
     ],
-    "chain-dependency-picker": [
-      ["Up", "k"],
-      ["Down", "j"],
-    ],
     // environment-manager-keyboard and its list/choose/table handlers.
     "environment-manager-modal": [
       ["Up", "k"],

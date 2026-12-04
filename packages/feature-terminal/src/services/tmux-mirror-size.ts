@@ -25,7 +25,9 @@ const VISIBILITY_INTERVAL = 150
 type Request = TmuxPaneSize & { pane: string }
 const windows = new Map<string, MirrorWindowSize>()
 const missing = (error: unknown) =>
-  /can't find (?:window|pane)|no server running|No such file/i.test(String(error))
+  /(?:can't find|no such) (?:window|pane)|no server running|No such file|^no (?:current target|sessions)$/im.test(
+    String(error),
+  )
 
 /** One reversible size owner per source window, shared by its mirrored panes. */
 class MirrorWindowSize {
@@ -376,6 +378,7 @@ export async function fitTmuxMirror(
     stopped = true
     owner.requests.delete(token)
     stopping = (owner.requests.size ? owner.update() : owner.stop()).catch((error) => {
+      if (missing(error)) return
       stopping = undefined
       throw error
     })

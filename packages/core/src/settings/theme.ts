@@ -1,4 +1,18 @@
 export {
+  isTerminalTtsBashFunction,
+  TERMINAL_TTS_ENGINES,
+  terminalTtsTarget,
+  type BuiltinTerminalTtsEngine,
+  type TerminalTtsEngine,
+  type TerminalTtsSettings,
+  type TerminalTtsTarget,
+} from "./terminal-tts"
+import {
+  DEFAULT_TERMINAL_TTS,
+  normalizeTerminalTts,
+  type TerminalTtsSettings,
+} from "./terminal-tts"
+export {
   TERMINAL_AGENT_SOUND_OPTIONS,
   DEFAULT_TERMINAL_AGENT_SOUNDS,
   type TerminalAgentSoundId,
@@ -55,6 +69,7 @@ export type UiSettings = {
   layout: LayoutMode
   language: LanguageId
   terminalAgentSounds: TerminalAgentSounds
+  terminalTts: TerminalTtsSettings
   terminalAgentCommands: string[]
   terminalMasterKey: TerminalMasterKey
   terminalRemoteCodexProfiles: TerminalRemoteCodexProfile[]
@@ -86,6 +101,7 @@ const DEFAULT_SETTINGS: UiSettings = {
   language: DEFAULT_LANGUAGE,
   terminalMasterKey: DEFAULT_TERMINAL_MASTER_KEY,
   terminalAgentSounds: { ...DEFAULT_TERMINAL_AGENT_SOUNDS },
+  terminalTts: { ...DEFAULT_TERMINAL_TTS },
   terminalAgentCommands: [],
   terminalRemoteCodexProfiles: [],
   terminalRemoteCodexActiveProfileId: null,
@@ -134,6 +150,7 @@ function loadSettings(): UiSettings {
       layout: isLayout(parsed.layout) ? parsed.layout : DEFAULT_SETTINGS.layout,
       language: isLanguage(parsed.language) ? parsed.language : DEFAULT_SETTINGS.language,
       terminalAgentSounds: normalizeTerminalAgentSounds(parsed.terminalAgentSounds),
+      terminalTts: normalizeTerminalTts(parsed.terminalTts),
       terminalAgentCommands: normalizeTerminalAgentCommands(parsed.terminalAgentCommands),
       terminalMasterKey: isTerminalMasterKey(parsed.terminalMasterKey)
         ? parsed.terminalMasterKey
@@ -255,6 +272,7 @@ export function getUiSettings(): UiSettings {
   return {
     ...currentSettings,
     terminalAgentSounds: { ...currentSettings.terminalAgentSounds },
+    terminalTts: { ...currentSettings.terminalTts },
     terminalAgentCommands: [...currentSettings.terminalAgentCommands],
     terminalRemoteCodexProfiles: currentSettings.terminalRemoteCodexProfiles.map((profile) => ({
       ...profile,
@@ -294,6 +312,7 @@ export function updateUiSettings(
     palette: isPalette(patch.palette) ? patch.palette : currentSettings.palette,
     layout: isLayout(patch.layout) ? patch.layout : currentSettings.layout,
     language: isLanguage(patch.language) ? patch.language : currentSettings.language,
+    terminalTts: normalizeTerminalTts(patch.terminalTts ?? currentSettings.terminalTts),
     terminalAgentSounds: normalizeTerminalAgentSounds(
       patch.terminalAgentSounds ?? currentSettings.terminalAgentSounds,
     ),
@@ -330,6 +349,7 @@ export function updateUiSettings(
       settings: {
         ...next,
         terminalAgentSounds: { ...next.terminalAgentSounds },
+        terminalTts: { ...next.terminalTts },
         terminalAgentCommands: [...next.terminalAgentCommands],
         terminalRemoteCodexProfiles: next.terminalRemoteCodexProfiles.map((profile) => ({
           ...profile,
@@ -344,6 +364,7 @@ export function updateUiSettings(
       settings: {
         ...next,
         terminalAgentSounds: { ...next.terminalAgentSounds },
+        terminalTts: { ...next.terminalTts },
         terminalAgentCommands: [...next.terminalAgentCommands],
         terminalRemoteCodexProfiles: next.terminalRemoteCodexProfiles.map((profile) => ({
           ...profile,

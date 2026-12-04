@@ -10,6 +10,7 @@ import { DATABASE_PALETTE_LABELS_MESSAGES } from "./database-palette-labels-cata
 import { RUNNER_PALETTE_ACTIONS_MESSAGES } from "./runner-palette-actions-catalog"
 import { RUNNER_PALETTE_LABELS_MESSAGES } from "./runner-palette-labels-catalog"
 import { RUNNER_STATUS_MESSAGES } from "./runner-status-catalog"
+import { RUNNER_LAYOUT_MESSAGES } from "./runner-layout-catalog"
 import { RUNNER_TUTORIAL_BASICS_MESSAGES } from "./runner-tutorial-basics-catalog"
 import { RUNNER_TUTORIAL_ADVANCED_MESSAGES } from "./runner-tutorial-advanced-catalog"
 import stringWidth from "string-width"
@@ -157,6 +158,7 @@ const MESSAGES: readonly Message[] = [
   ...RUNNER_PALETTE_LABELS_MESSAGES,
   ...RUNNER_PALETTE_ACTIONS_MESSAGES,
   ...RUNNER_STATUS_MESSAGES,
+  ...RUNNER_LAYOUT_MESSAGES,
   ...RUNNER_TUTORIAL_BASICS_MESSAGES,
   ...RUNNER_TUTORIAL_ADVANCED_MESSAGES,
   ...RUNNER_HELP_MESSAGES,
@@ -4271,14 +4273,6 @@ const MESSAGES: readonly Message[] = [
     "Gitリポジトリが見つかりません",
     "未找到 Git 仓库",
     "Git 저장소를 찾을 수 없습니다",
-  ],
-  [
-    "Inicie o Tuiminal dentro de um projeto versionado.",
-    "Start Tuiminal inside a versioned project.",
-    "Inicia Tuiminal dentro de un proyecto versionado.",
-    "Git管理されたプロジェクト内でTuiminalを起動してください。",
-    "请在版本控制项目中启动 Tuiminal。",
-    "버전 관리 프로젝트 안에서 Tuiminal을 시작하세요.",
   ],
   [
     "✓ Working tree limpo",

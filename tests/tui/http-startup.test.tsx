@@ -1,6 +1,6 @@
 import "./setup"
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test"
-import type { InputRenderable } from "@opentui/core"
+import type { InputRenderable, TextRenderable } from "@opentui/core"
 import type { TestRendererSetup } from "@opentui/core/testing"
 import { testRender } from "@opentui/react/test-utils"
 import { act } from "react"
@@ -19,12 +19,14 @@ const originalSecrets = Bun.secrets
 let tui: TestRendererSetup | undefined
 let connected = true
 let failure = false
+let networkFailure = false
 let missing = false
 const reads: string[] = []
 beforeEach(async () => {
   await rm(join(process.env.TUIMINAL_HTTP_HOME!, "last-workspace.json"), { force: true })
   connected = true
   failure = false
+  networkFailure = false
   missing = false
   reads.length = 0
   Object.assign(Bun, {
@@ -37,6 +39,7 @@ beforeEach(async () => {
     expect(init?.method ?? "GET").toBe("GET")
     const url = new URL(String(input))
     reads.push(url.pathname)
+    if (networkFailure) throw new Error("Synthetic network failure")
     if (failure) return Response.json({}, { status: 503 })
     if (url.pathname === "/workspaces")
       return Response.json({
@@ -177,26 +180,55 @@ test("a removed remembered workspace falls back to the first accessible workspac
   expect(readHttpLastWorkspace()).toEqual({ source: "postman", workspaceId: "w1" })
 })
 
-test.each(["api", "missing", "disconnected"])(
+test.each(["api", "network", "missing", "disconnected"])(
   "Postman failure keeps the cards and selection, then permits retry (%s)",
   async (cause) => {
     const selection = { source: "postman" as const, workspaceId: "w2" }
     saveHttpLastWorkspace(selection)
     failure = cause === "api"
+    networkFailure = cause === "network"
     missing = cause === "missing"
     connected = cause !== "disconnected"
     await mount()
     await click("http-source-postman-card")
-    await settle(() => Boolean(node("http-source-error")?.width))
+    await settle(() => Boolean(node("app-notification-message-0")?.width))
+    expect(node("http-source-error")).toBeUndefined()
+    expect(tui?.renderer.currentFocusedRenderable?.id).toBe("http-source-postman-card")
+    const message = (node("app-notification-message-0") as TextRenderable).plainText
+    if (cause === "disconnected") {
+      expect(message).toBe(
+        "Chave ausente. Execute tuiminal postman login no terminal e informe sua API key.",
+      )
+      expect(reads).toEqual([])
+    } else if (cause === "network") {
+      expect(message).toBe("Não foi possível conectar à API Postman.")
+    }
     expect(node("http-url-input")).toBeUndefined()
     expect(node("http-source-local-card")).toBeDefined()
     expect(readHttpLastWorkspace()).toEqual(selection)
     connected = true
     failure = false
+    networkFailure = false
     missing = false
     await openPostman("Last team")
   },
 )
+
+test("missing-key notification shows the login command and permits choosing Local", async () => {
+  connected = false
+  await mount(52, 24)
+  await click("http-source-postman-card")
+  await settle(
+    () =>
+      Boolean(tui?.captureCharFrame().includes("tuiminal postman login")) &&
+      Boolean(tui?.captureCharFrame().includes("informe sua API key.")),
+  )
+  expect(tui?.captureCharFrame()).toContain("tuiminal postman login")
+  expect(tui?.renderer.currentFocusedRenderable?.id).toBe("http-source-postman-card")
+  await click("http-source-local-card")
+  await settle(() => Boolean(node("http-navigation-collection")?.width))
+  expect(reads).toEqual([])
+})
 
 test("returning to the cards cannot discard a dirty request", async () => {
   await mount()
@@ -353,7 +385,8 @@ test.each([
   ["postman", 120],
 ] as const)("%s starts with collection keyboard focus at %s columns", async (source, width) => {
   await mount(width, 38)
-  await act(async () => tui?.mockInput.pressKey(source === "local" ? "l" : "p"))
+  const local = source === "local"
+  await act(async () => tui?.mockInput.pressKey(local ? "l" : "p", { ctrl: local }))
   await settle(() => tui?.renderer.currentFocusedRenderable?.id === "http-navigation-collection")
   expect(node("http-url-input")).toBeUndefined()
   await act(async () => tui?.mockInput.pressKey("a"))
