@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdtemp, open, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, open, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -171,7 +171,9 @@ test("parses multiple quoted, escaped and URI-list drops and validates the compl
     pastedHttpBodyFiles([path, other].map((value) => pathToFileURL(value).href).join("\r\n")),
   ).toEqual([path, other])
   expect(pastedHttpBodyFiles(path)).toEqual([path])
-  expect(resolveHttpBodyFiles([path, other, path])).toEqual([path, other])
+  expect(resolveHttpBodyFiles([path, other, path])).toEqual(
+    await Promise.all([realpath(path), realpath(other)]),
+  )
   expect(() => resolveHttpBodyFiles([path, root])).toThrow("não aponta para um arquivo")
 })
 

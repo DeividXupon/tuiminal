@@ -148,6 +148,16 @@ async function keyboardCollectionAction(index: number) {
   await enter()
 }
 
+async function selectCollectionDirectoryWithKeyboard(path: string) {
+  const id = `http-collection-actions-directory:${path}`
+  await key("HOME")
+  for (let step = 0; step < 40; step += 1) {
+    if (tui?.renderer.root.findDescendantById(id)) return
+    await key("ARROW_DOWN")
+  }
+  throw new Error(`Collection directory ${path} was not reached:\n${tui?.captureCharFrame()}`)
+}
+
 async function click(id: string) {
   if (!tui) throw new Error("TUI HTTP não montada")
   await settle(() => Boolean(tui?.renderer.root.findDescendantById(id)?.width))
@@ -1535,8 +1545,14 @@ describe("HTTP TUI", () => {
     const root = process.env.TUIMINAL_HTTP_HOME ?? ""
     const folder = `keyboard-tree-${Date.now()}`
     const folderPath = resolve(root, folder)
+    const unrelatedPath = resolve(root, `.other-${Date.now()}`)
     const collectionPath = resolve(folderPath, "Service.http")
     try {
+      await mkdir(unrelatedPath)
+      await writeFile(
+        resolve(unrelatedPath, "Unrelated.http"),
+        "### Other\nGET https://example.test\n",
+      )
       await mkdir(folderPath, { recursive: true })
       for (let index = 0; index < 28; index += 1) {
         await writeFile(
@@ -1570,18 +1586,7 @@ describe("HTTP TUI", () => {
         "http-collection-scroll",
       ) as ScrollBoxRenderable
       expect(scroll.scrollTop).toBeGreaterThan(0)
-      await key("HOME")
-      await key("f")
-      await settle(() => tui?.renderer.currentFocusedRenderable?.id === "http-collection-search")
-      await act(async () => {
-        const input = tui?.renderer.root.findDescendantById(
-          "http-collection-search",
-        ) as InputRenderable
-        input.selectAll()
-        tui?.mockInput.pressKey("BACKSPACE")
-        await tui?.renderOnce()
-      })
-      await key("ESCAPE")
+      // Keep the results scoped to the fixture while exercising collections and requests.
       await key("HOME")
       await key("ARROW_DOWN")
       await keyboardCollectionAction(4)
@@ -1736,8 +1741,19 @@ describe("HTTP TUI", () => {
           !tui?.renderer.root.findDescendantById(`http-collection-file-${folder}/ToDelete.http`) &&
           !tui?.renderer.root.findDescendantById("http-collection-action-form"),
       )
-      await key("HOME")
-      await key("ARROW_DOWN")
+      // Empty directories appear only when the search is clear.
+      await key("f")
+      await settle(() => tui?.renderer.currentFocusedRenderable?.id === "http-collection-search")
+      await act(async () => {
+        const input = tui?.renderer.root.findDescendantById(
+          "http-collection-search",
+        ) as InputRenderable
+        input.selectAll()
+        tui?.mockInput.pressKey("BACKSPACE")
+        await tui?.renderOnce()
+      })
+      await key("ESCAPE")
+      await selectCollectionDirectoryWithKeyboard(folder)
       await keyboardCollectionAction(1)
       await settle(
         () => tui?.renderer.currentFocusedRenderable?.id === "http-collection-name-input",
@@ -1793,8 +1809,7 @@ describe("HTTP TUI", () => {
       await settle(
         () => tui?.renderer.currentFocusedRenderable?.id === "http-navigation-collection",
       )
-      await key("HOME")
-      await key("ARROW_DOWN")
+      await selectCollectionDirectoryWithKeyboard(folder)
       await keyboardCollectionAction(1)
       await settle(
         () => tui?.renderer.currentFocusedRenderable?.id === "http-collection-name-input",
@@ -1810,7 +1825,9 @@ describe("HTTP TUI", () => {
         ),
       )
     } finally {
-      await rm(folderPath, { recursive: true, force: true })
+      await Promise.all(
+        [folderPath, unrelatedPath].map((path) => rm(path, { recursive: true, force: true })),
+      )
     }
   }, 15_000)
 
@@ -2133,11 +2150,19 @@ describe("HTTP TUI", () => {
 
       await key("ESCAPE")
       await key("n", true)
-      await settle(() => tui?.captureCharFrame().match(/GET Scratch/g)?.length === 4)
-      expect(tui.captureCharFrame().match(/GET Scratch/g)).toHaveLength(4)
+      await settle(() => {
+        const root = tui?.renderer.root
+        return Boolean(
+          root?.findDescendantById("http-document-http-scratch-1")?.width &&
+            root.findDescendantById("http-document-http-scratch-2")?.width &&
+            root.findDescendantById("http-request-pane-http-scratch-2")?.visible,
+        )
+      })
       await key("ESCAPE")
-      await settle(() => true)
       const activePane = tui.renderer.root.findDescendantById("http-request-pane-http-scratch-2")
+      await settle(() =>
+        Boolean(activePane?.findDescendantById("http-request-view-headers")?.width),
+      )
       const headers = activePane?.findDescendantById("http-request-view-headers")
       if (!headers) throw new Error("Missing Headers tab on the active document")
       await act(async () => tui?.mockMouse.click(headers.screenX + 1, headers.screenY))
