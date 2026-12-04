@@ -50,6 +50,8 @@ export class TerminalPaneRenderable extends EmbeddedTerminalRenderable {
     if (!event.modifiers.alt || event.modifiers.ctrl || event.modifiers.shift) return false
     const url = this.webLinkAt(event)
     if (!url) return false
+    // OpenTUI starts text selection before dispatching a left-button press.
+    this.ctx.clearSelection()
     this.linkPress = { x: event.x, y: event.y, url, cancelled: false }
     this.focus()
     return true
@@ -61,7 +63,11 @@ export class TerminalPaneRenderable extends EmbeddedTerminalRenderable {
     }
     const press = this.linkPress
     if (!press) return false
-    if (event.type === "out" || event.type === "drag") press.cancelled = true
+    if (
+      event.type === "drag" ||
+      (event.type === "out" && (event.x !== press.x || event.y !== press.y))
+    )
+      press.cancelled = true
     if (event.type === "drag") return true
     if (event.type !== "up" || event.button !== MouseButton.LEFT) return false
     this.linkPress = undefined

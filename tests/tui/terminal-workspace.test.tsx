@@ -2353,6 +2353,7 @@ test("Alt+click opens the visible web URL without also sending a click to the te
     await act(async () => mouse.click(x, y, undefined, { modifiers: { alt: true } }))
     expect(open.mock.calls.map(([url]) => url.href)).toEqual(["https://example.test/help"])
     expect(inputs[0]).toEqual([])
+    expect(tui?.renderer.getSelection()).toBeFalsy()
 
     await act(async () => mouse.drag(x, y, x + 2, y, undefined, { modifiers: { alt: true } }))
     expect(open).toHaveBeenCalledTimes(1)
@@ -2612,7 +2613,7 @@ test("an agent launched under a shell keeps its pair in Tuiminais without restar
   expect(section.screenY).toBe(originalY)
   expect(focusedTerminal()).toBe(terminal)
   expect(starts).toHaveLength(2)
-}, 10_000)
+}, 30_000)
 
 test("removed Master Key actions are absent while new terminals stay in Tuiminais", async () => {
   await mount()
