@@ -88,11 +88,13 @@ test.each([52, 120])(
     await key("RETURN")
     await act(async () =>
       tui!.mockInput.pasteBracketedText(
-        Array.from({ length: 20 }, (_, i) => `// line ${i}`).join("\n") +
+        Array.from({ length: 60 }, (_, i) => `// line ${i}`).join("\n") +
           "\n// cursor remains visible",
       ),
     )
-    await settle(() => tui!.captureCharFrame().includes("cursor remains visible"))
+    await settle(
+      () => post.scrollY > 0 && tui!.captureCharFrame().includes("cursor remains visible"),
+    )
     const cursor = { ...post.logicalCursor }
     await act(async () => {
       await Bun.sleep(150)

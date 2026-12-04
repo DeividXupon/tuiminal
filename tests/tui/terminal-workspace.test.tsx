@@ -2347,7 +2347,11 @@ test("Alt+click opens the visible web URL without also sending a click to the te
         new TextEncoder().encode("\x1b[?1000h\x1b[?1006h界 https://example.test/help."),
       )
     })
-    await tui?.renderOnce()
+    await act(async () => {
+      await tui!.waitFor(
+        () => terminal.screen().lines[0]?.includes("https://example.test/help") ?? false,
+      )
+    })
     const x = terminal.screenX + 5
     const y = terminal.screenY
     const mouse = tui?.mockMouse
@@ -2358,6 +2362,7 @@ test("Alt+click opens the visible web URL without also sending a click to the te
     expect(inputs[0]).toEqual(["\x1b[<0;6;1M", "\x1b[<0;6;1m"])
 
     await act(async () => mouse.click(x, y, undefined, { modifiers: { alt: true } }))
+    await act(async () => tui?.waitFor(() => open.mock.calls.length === 1))
     expect(open.mock.calls.map(([url]) => url.href)).toEqual(["https://example.test/help"])
     expect(inputs[0]).toHaveLength(2)
 

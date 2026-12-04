@@ -1,12 +1,12 @@
 import { openLocalHttp } from "./http-source"
 import "./setup"
 import { afterEach, expect, spyOn, test } from "bun:test"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import type { TestRendererSetup } from "@opentui/core/testing"
-import { InputRenderable, type Renderable } from "@opentui/core"
+import { InputRenderable, type Renderable, type TextareaRenderable } from "@opentui/core"
 import { testRender } from "@opentui/react/test-utils"
 import { act } from "react"
 import { HttpClient } from "../../packages/feature-http/src/HttpClient"
@@ -122,9 +122,12 @@ test("accepts dropped file URLs and shell-escaped paths, rejects directories, an
   await settle(() => tui?.captureCharFrame().includes("não aponta para um arquivo") ?? false)
   expect(tui?.captureCharFrame()).toContain("ação (final)")
   await click("http-body-kind-text")
-  await click("http-body-editor-http-scratch-1")
+  const editorId = "http-body-editor-http-scratch-1"
+  await settle(() => !tui?.renderer.root.findDescendantById(`${prefix}-drop`))
+  await click(editorId)
+  await settle(() => tui?.renderer.currentFocusedRenderable?.id === editorId)
   await act(async () => tui?.mockInput.pasteBracketedText(path))
-  await settle(() => tui?.captureCharFrame().includes("ação (final)") ?? false)
+  await settle(() => (node(editorId) as TextareaRenderable).plainText === path)
   expect(tui?.renderer.root.findDescendantById(`${prefix}-drop`)).toBeUndefined()
   expect(choose).not.toHaveBeenCalled()
 })
@@ -180,10 +183,15 @@ test.each([52, 132])(
     const third = join(roots[0] ?? "", "third upload.bin")
     await writeFile(second, "second")
     await writeFile(third, "third")
+    const [firstPath, secondPath, thirdPath] = await Promise.all([
+      realpath(first),
+      realpath(second),
+      realpath(third),
+    ])
     choose.mockResolvedValueOnce([first, second])
     await click(`${prefix}-choose`)
     await settle(() => fileInputs().length === 2)
-    expect(fileInputs().map((input) => input.value)).toEqual([first, second])
+    expect(fileInputs().map((input) => input.value)).toEqual([firstPath, secondPath])
     expect(tui?.captureCharFrame()).toContain("Adicionar arquivos")
     const firstId = fileInputs()[0]?.id.replace("http-key-value-value-", "")
     if (!firstId) throw new Error("Missing first file row")
@@ -203,7 +211,7 @@ test.each([52, 132])(
     expect((node(`http-key-value-name-${firstId}`) as InputRenderable).value).toBe("photos")
     await click(`http-key-value-delete-${firstId}`)
     await settle(() => fileInputs().length === 3)
-    expect(fileInputs().map((input) => input.value)).toEqual([second, third, second])
+    expect(fileInputs().map((input) => input.value)).toEqual([secondPath, thirdPath, secondPath])
     const pane = node("http-request-pane-http-scratch-1")
     const drop = node(`${prefix}-drop`)
     expect(drop.screenY + drop.height).toBeLessThanOrEqual(pane.screenY + pane.height)

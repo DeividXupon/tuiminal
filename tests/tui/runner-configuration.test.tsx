@@ -4,6 +4,7 @@ import {
   mkdtempSync,
   mkdirSync,
   readdirSync,
+  realpathSync,
   rmSync,
   readFileSync,
   existsSync,
@@ -19,6 +20,7 @@ import type { TestRendererSetup } from "@opentui/core/testing"
 import { RunnerConfigurationEditor } from "../../packages/feature-runner/src/ui/RunnerConfigurationEditor"
 import { Runner } from "../../packages/feature-runner/src/RunnerWorkspace"
 import { createShellRunnerCommand } from "../../packages/feature-runner/src/services/shell-command"
+import { resolveRunnerSessionScope } from "../../packages/feature-runner/src/services/context"
 import {
   listSavedRunnerCommands,
   listRunnerFlows,
@@ -501,20 +503,22 @@ test("creates and edits YAML flows with read-only dependency recommendations and
 
 test("Runner opens YAML directly by keyboard and mouse without executing on open", async () => {
   const owned = new Set(activeProcesses)
-  const path = runnerYamlPath(process.env.TUIMINAL_WORKDIR!)
+  const scope = resolveRunnerSessionScope()
+  const root = realpathSync(scope)
+  const path = runnerYamlPath(root)
   mkdirSync(join(path, ".."), { recursive: true })
   writeFileSync(
     path,
     "commands: {}\nprofiles:\n  guide:\n    label: Tutorial profile\n    env: {}\n",
   )
   tui = await testRender(<Runner active />, { width: 150, height: 38 })
-  await settle(() => tui!.renderer.currentFocusedRenderable?.id === "runner-command-list")
+  await settle(
+    () =>
+      tui!.renderer.currentFocusedRenderable?.id === "runner-command-list" &&
+      loadRunnerSession(scope).activeProject === root,
+  )
   await key("e")
-  expect(
-    loadRunnerSession(process.env.TUIMINAL_WORKDIR!).environmentProfiles[
-      process.env.TUIMINAL_WORKDIR!
-    ],
-  ).toBe("guide")
+  await settle(() => loadRunnerSession(scope).environmentProfiles[root] === "guide")
   expect(tui.renderer.currentFocusedRenderable?.id).toBe("runner-command-list")
   expect(tui.renderer.root.findDescendantById("runner-config-editor")).toBeUndefined()
   await key("y", true)

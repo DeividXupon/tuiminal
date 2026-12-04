@@ -12,7 +12,7 @@ import {
 import { ShortcutScope } from "../../packages/core/src/keyboard/react"
 import { HttpClient } from "../../packages/feature-http/src/HttpClient"
 import { HttpSourcePicker } from "../../packages/feature-http/src/ui/HttpSourcePicker"
-import { openLocalHttp } from "./http-source"
+import { clickReady, openLocalHttp } from "./http-source"
 
 let tui: TestRendererSetup | undefined
 afterEach(() => {
@@ -124,15 +124,12 @@ test("multipart file selection and request navigation have independent actions a
   )
   tui = await testRender(<HttpClient active />, { width: 120, height: 48 })
   await openLocalHttp(tui)
-  const click = async (id: string) => {
-    const node = tui!.renderer.root.findDescendantById(id)!
-    await act(async () => tui!.mockMouse.click(node.screenX + 1, node.screenY))
-    await tui!.renderOnce()
-  }
-  await click("http-request-view-body")
-  await click("http-body-kind-multipart")
-  await click("http-key-value-enter-http-scratch-1-multipart")
-  await settle(() => tui!.renderer.currentFocusedRenderable!.id.startsWith("http-key-value-name-"))
+  await clickReady(tui, "http-request-view-body")
+  await clickReady(tui, "http-body-kind-multipart")
+  await clickReady(tui, "http-key-value-enter-http-scratch-1-multipart")
+  await settle(() =>
+    Boolean(tui?.renderer.currentFocusedRenderable?.id.startsWith("http-key-value-name-")),
+  )
   await act(async () => tui!.mockInput.typeText("attachment"))
   await settle(
     () => (tui!.renderer.currentFocusedRenderable as InputRenderable)?.value === "attachment",
@@ -153,7 +150,7 @@ test("multipart file selection and request navigation have independent actions a
   expect(tui.captureCharFrame()).toContain(" Text ")
   await key("F7")
   await settle(() => tui!.captureCharFrame().includes("SEM AUTENTICAÇÃO"))
-  await click("http-request-view-body")
+  await clickReady(tui, "http-request-view-body")
   expect(tui.captureCharFrame()).toContain(" Text ")
   expect(tui.captureCharFrame()).not.toContain(" File ")
 })

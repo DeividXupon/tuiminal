@@ -2,7 +2,7 @@ import type { Renderable } from "@opentui/core"
 import type { TestRendererSetup } from "@opentui/core/testing"
 import { act } from "react"
 
-async function clickReady(tui: TestRendererSetup, id: string) {
+export async function clickReady(tui: TestRendererSetup, id: string) {
   for (let attempt = 0; attempt < 150; attempt++) {
     await act(async () => {
       await Bun.sleep(10)
