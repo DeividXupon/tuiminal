@@ -37,7 +37,12 @@ test("the generated sidebar command preserves explicit YAML selection over a sta
     expect(generatedExit).toBe(0)
     expect(generatedError).toBe("")
     const command = JSON.parse(generatedOutput) as string[]
-    expect(command.slice(2)).toEqual([
+    expect(command.slice(0, 3)).toEqual([
+      process.execPath,
+      "--define",
+      'process.env.NODE_ENV="production"',
+    ])
+    expect(command.slice(4)).toEqual([
       "--internal-terminal-sidebar",
       ...sidebarArgs,
       "--config",

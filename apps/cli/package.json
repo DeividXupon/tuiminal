@@ -17,7 +17,7 @@
   },
   "scripts": {
     "dev": "bun ../../scripts/build-features.ts && bun --watch bin/tuiminal.ts",
-    "start": "bun ../../scripts/build-features.ts && bun bin/tuiminal.ts"
+    "start": "bun ../../scripts/build-features.ts && bun --define 'process.env.NODE_ENV=\"production\"' bin/tuiminal.ts"
   },
   "dependencies": {
     "@opentui/core": "^0.5.9",

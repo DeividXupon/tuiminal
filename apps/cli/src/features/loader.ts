@@ -39,6 +39,8 @@ function terminalSidebarCommand(args: string[]) {
     ? [process.execPath, "--internal-terminal-sidebar", ...sidebarArgs]
     : [
         process.execPath,
+        "--define",
+        'process.env.NODE_ENV="production"',
         fileURLToPath(new URL("../../bin/tuiminal.ts", import.meta.url)),
         "--internal-terminal-sidebar",
         ...sidebarArgs,

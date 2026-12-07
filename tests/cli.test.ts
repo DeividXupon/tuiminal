@@ -1,7 +1,9 @@
+import { $ } from "bun"
 import { describe, expect, test } from "bun:test"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
+import cliMetadata from "../apps/cli/package.json" with { type: "json" }
 import packageMetadata from "../package.json" with { type: "json" }
 
 async function runCli(...args: string[]) {
@@ -49,6 +51,31 @@ async function runCliWith({
 }
 
 describe("Tuiminal CLI", () => {
+  test.each([
+    { name: "root", script: packageMetadata.scripts.start, entry: "apps/cli/bin/tuiminal.ts" },
+    { name: "workspace", script: cliMetadata.scripts.start, entry: "bin/tuiminal.ts" },
+  ])(
+    "$name start renders Agents without retaining React timing entries",
+    async ({ script, entry }) => {
+      // Use the launch options from the manifest with a fixture in place of the CLI entrypoint.
+      const launch = script.split(" && ").at(-1)
+      if (!launch?.startsWith("bun ") || !launch.endsWith(` ${entry}`)) {
+        throw new Error(`Unexpected start command: ${script}`)
+      }
+      const args = launch.slice("bun ".length, -entry.length).trim()
+      const fixture = resolve("tests/fixtures/terminal-sidebar-timing.tsx")
+      const result = await $`${process.execPath} --no-env-file ${{ raw: args }} ${fixture}`
+        .env({
+          ...process.env,
+          NODE_ENV: "development",
+          DEV: "false",
+          TUIMINAL_TEST_STATIC_LOADERS: "0",
+        })
+        .quiet()
+      expect(result.json()).toEqual({ measures: 0, childEnvironment: "development" })
+    },
+  )
+
   test("prints its version without mounting the TUI", async () => {
     const result = await runCli("--version")
 
